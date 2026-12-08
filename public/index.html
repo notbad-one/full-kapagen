@@ -105,13 +105,107 @@
               <label class="effect-option"><input type="radio" name="effect" value="burst" checked><svg><use href="#i-burst"/></svg><span>Взрыв</span></label>
               <label class="effect-option"><input type="radio" name="effect" value="rain"><svg><use href="#i-rain"/></svg><span>Дождь</span></label>
               <label class="effect-option"><input type="radio" name="effect" value="float"><svg><use href="#i-float"/></svg><span>Всплытие</span></label>
-              <label class="effect-option da-effect" id="da-effect" hidden><input type="radio" name="effect" value="da"><svg><use href="#i-layers"/></svg><span>Физика DonationAlerts</span></label>
+              <label class="effect-option da-effect"><input type="radio" name="effect" value="da" aria-controls="physics-editor"><svg><use href="#i-layers"/></svg><span>Физика DonationAlerts</span></label>
             </div>
           </fieldset>
 
-          <div class="sliders">
+          <div class="sliders" id="basic-appearance">
             <div class="slider"><div><label for="size">Размер смайлов</label><output for="size" id="size-value">96 px</output></div><input id="size" type="range" min="10" max="240" value="96" step="1"></div>
             <div class="slider"><div><label for="duration">Длительность</label><output for="duration" id="duration-value">4 с</output></div><input id="duration" type="range" min="0.5" max="30" value="4" step="0.1"></div>
+          </div>
+
+          <section id="physics-editor" class="physics-editor" aria-label="Настройки DonationAlerts" hidden>
+            <details open>
+              <summary>Объект</summary>
+              <div class="physics-content">
+                <div class="physics-fields">
+                  <label>Ширина, px<input type="number" data-physics="emote.size.width" min="10" max="240" step="any"></label>
+                  <label>Высота, px<input type="number" data-physics="emote.size.height" min="10" max="240" step="any"></label>
+                </div>
+                <label class="physics-check"><input type="checkbox" data-physics="emote.size.frameless">Без рамки столкновений</label>
+                <div class="physics-variations">
+                  <div class="variation-head" aria-hidden="true"><span>Появление</span><span>Значение</span><span>Разброс</span></div>
+                  <div data-variation="emote.position.x"></div>
+                  <div data-variation="emote.position.y"></div>
+                  <div data-variation="emote.angle"></div>
+                  <div data-variation="emote.opacity"></div>
+                </div>
+                <p class="field-help">Координаты отсчитываются от центра кадра. Разброс применяется в обе стороны.</p>
+                <div class="physics-checks">
+                  <label class="physics-check"><input type="checkbox" data-physics="emote.withAggregation">Объединять повторы смайлов Twitch</label>
+                  <label class="physics-check"><input type="checkbox" data-physics="emote.withExternalAggregation">Объединять повторы сторонних смайлов</label>
+                  <label class="physics-check"><input type="checkbox" data-physics="emote.withRoleConsideration">Учитывать роль зрителя</label>
+                </div>
+              </div>
+            </details>
+
+            <details>
+              <summary>Исчезновение</summary>
+              <div class="physics-content physics-fields">
+                <div class="physics-field">
+                  <label for="da-animation">Анимация исчезновения</label>
+                  <select id="da-animation" data-physics="animation.type">
+                    <option value="fade">Затухание</option>
+                    <option value="grow">Увеличение</option>
+                    <option value="shrink">Уменьшение</option>
+                    <option value="explode">Взрыв</option>
+                  </select>
+                </div>
+                <label>Длительность, с<input type="number" data-physics="animation.duration" data-factor="0.001" min="0.5" max="30" step="0.001"></label>
+              </div>
+            </details>
+
+            <details>
+              <summary>Гравитация и импульс</summary>
+              <div class="physics-content">
+                <div class="physics-fields">
+                  <label>Гравитация по X<input type="number" data-physics="gravity.x" min="-3" max="3" step="any"></label>
+                  <label>Гравитация по Y<input type="number" data-physics="gravity.y" min="-3" max="3" step="any"></label>
+                </div>
+                <label class="physics-check"><input type="checkbox" id="da-sine">Синусоидальная гравитация по X</label>
+                <div class="physics-fields">
+                  <label>Сила импульса<input type="number" data-physics="force.module" min="0" max="1" step="any"></label>
+                  <label>Угол импульса, °<input type="number" data-physics="force.angle" min="-360" max="360" step="any"></label>
+                  <label>Разброс угла, °<input type="number" data-physics="force.angularDeviation" min="0" max="360" step="any"></label>
+                </div>
+              </div>
+            </details>
+
+            <details>
+              <summary>Эксперт</summary>
+              <div class="physics-content">
+                <div class="physics-variations">
+                  <div class="variation-head" aria-hidden="true"><span>Материал</span><span>Значение</span><span>Разброс</span></div>
+                  <div data-variation="emote.density"></div>
+                  <div data-variation="emote.restitution"></div>
+                  <div data-variation="emote.friction"></div>
+                  <div data-variation="emote.frictionAir"></div>
+                  <div data-variation="emote.frictionStatic"></div>
+                </div>
+                <fieldset class="physics-boundaries">
+                  <legend>Границы кадра</legend>
+                  <div class="physics-fields">
+                    <label class="physics-check"><input type="checkbox" data-physics="screenBorder.withTop">Верхняя</label>
+                    <label class="physics-check"><input type="checkbox" data-physics="screenBorder.withBottom">Нижняя</label>
+                    <label class="physics-check"><input type="checkbox" data-physics="screenBorder.withLeft">Левая</label>
+                    <label class="physics-check"><input type="checkbox" data-physics="screenBorder.withRight">Правая</label>
+                  </div>
+                </fieldset>
+                <div class="physics-fields">
+                  <label class="physics-check"><input type="checkbox" data-physics="snowify.enabled">Снег</label>
+                  <label>Интенсивность снега, %<input type="number" data-physics="snowify.intensity" data-factor="100" min="0" max="100" step="any"></label>
+                </div>
+                <label class="physics-images">Свои изображения
+                  <textarea id="da-images" rows="3" aria-describedby="da-images-help da-images-error" placeholder="https://example.com/emote.webp" spellcheck="false"></textarea>
+                </label>
+                <p class="field-help" id="da-images-help">До четырёх HTTPS-ссылок, по одной на строку. Изображения заменяют смайлы в этом эффекте.</p>
+                <p class="inline-status error-text" id="da-images-error" role="status" hidden></p>
+              </div>
+            </details>
+            <button type="button" class="button button-quiet" id="da-reset"><svg><use href="#i-reset"/></svg> Восстановить настройки эффекта</button>
+          </section>
+
+          <div class="sliders">
             <div class="slider"><div><label for="limit">Смайлов из сообщения</label><output for="limit" id="limit-value">16</output></div><input id="limit" type="range" min="1" max="50" value="16" step="1"></div>
           </div>
         </div>

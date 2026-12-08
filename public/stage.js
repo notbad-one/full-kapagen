@@ -15,14 +15,13 @@ export function emoteImage(emote) {
   return image;
 }
 
-function emoteNode(emote, width, height, frameless) {
+function emoteNode(emote, width, height) {
   const element = document.createElement("span");
   element.className = "particle";
   element.style.width = `${width}px`;
   element.style.height = `${height}px`;
   const layers = [emote, ...(emote.layers ?? []).slice(0, 4)];
   for (const layer of layers) element.append(emoteImage(layer));
-  if (!frameless) element.classList.add("particle--stretch");
   element.firstChild.addEventListener("error", () => element.style.visibility = "hidden", { once: true });
   return element;
 }
@@ -63,15 +62,26 @@ function roleSize(badges) {
   return 0.5;
 }
 
-function aggregate(emotes) {
-  const counts = new Map();
+function aggregate(emotes, { withAggregation, withExternalAggregation }) {
+  const grouped = new Map();
+  const particles = [];
   for (const emote of emotes) {
-    const key = [emote.url, ...(emote.layers ?? []).map((layer) => layer.url)].join("|");
-    const item = counts.get(key);
-    if (item) item.count++;
-    else counts.set(key, { ...emote, count: 1 });
+    const shouldGroup = emote.source === "twitch" ? withAggregation : withExternalAggregation;
+    if (!shouldGroup) {
+      particles.push(emote);
+      continue;
+    }
+    const key = JSON.stringify([emote.source, emote.url, ...(emote.layers ?? []).map((layer) => layer.url)]);
+    const item = grouped.get(key);
+    if (item) {
+      item.count++;
+      continue;
+    }
+    const particle = { ...emote, count: 1 };
+    grouped.set(key, particle);
+    particles.push(particle);
   }
-  return [...counts.values()];
+  return particles;
 }
 
 function physicsBody(node, options, lifetime, width, height, size) {
@@ -81,10 +91,11 @@ function physicsBody(node, options, lifetime, width, height, size) {
   const speed = Math.min(1400, force.module * 17000 * 0.055 / density) * size;
   return {
     node, options, lifetime, age: 0, size,
-    x: sample(emote.position.x) * width, y: sample(emote.position.y) * height,
-    vx: Math.cos(angle) * speed, vy: -Math.sin(angle) * speed,
-    angle: sample(emote.angle), spin: random(-45, 45),
-    radiusX: node.offsetWidth / 2, radiusY: node.offsetHeight / 2,
+    x: (0.5 + sample(emote.position.x)) * width, y: (0.5 + sample(emote.position.y)) * height,
+    vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+    angle: sample(emote.angle), spin: 0,
+    radiusX: emote.size.frameless ? 5 * size : node.offsetWidth / 2,
+    radiusY: emote.size.frameless ? 5 * size : node.offsetHeight / 2,
     air: clamp(sample(emote.frictionAir), 0, 1),
     friction: clamp(sample(emote.friction), 0, 1),
     staticFriction: clamp(sample(emote.frictionStatic), 0, 1),
@@ -116,7 +127,7 @@ function stepBody(body, delta, width, height) {
     body.y = top ? body.radiusY : height - body.radiusY;
     body.vy = Math.abs(body.vy) * body.bounce * (top ? 1 : -1);
     body.vx = Math.abs(body.vx) < body.staticFriction * 28 ? 0 : body.vx * (1 - body.friction);
-    body.spin *= 1 - body.friction;
+    body.spin += (clamp(body.vx * 0.3, -120, 120) - body.spin) * body.friction;
   }
   const ending = clamp(1 - (body.lifetime - body.age) / 0.45, 0, 1);
   const scale = { grow: 1 + ending * 0.6, shrink: 1 - ending, explode: 1 + ending ** 2 * 1.4 }[animation.type] ?? 1;
@@ -162,16 +173,19 @@ export function createStage(root, referenceWidth = 0) {
     const width = root.clientWidth;
     const height = root.clientHeight;
     const ratio = referenceWidth ? width / referenceWidth : 1;
-    const size = settings.size * ratio;
-    const duration = settings.duration * 1000;
     const physics = settings.effect === "da" ? settings.physics : null;
+    const frameSize = physics?.emote.size ?? { width: settings.size, height: settings.size };
+    const duration = physics?.animation.duration ?? settings.duration * 1000;
     const still = referenceWidth && reducedMotion.matches;
-    const selected = (physics?.emote.withAggregation ? aggregate(emotes) : emotes).slice(0, settings.limit);
+    const images = physics?.emote.customImages;
+    const objects = images?.length
+      ? emotes.map(({ source }) => ({ source, name: "Изображение", url: images[Math.floor(Math.random() * images.length)] }))
+      : emotes;
+    const grouped = physics?.emote.withAggregation || physics?.emote.withExternalAggregation;
+    const selected = (grouped ? aggregate(objects, physics.emote) : objects).slice(0, settings.limit);
     selected.forEach((emote, index) => {
       const multiplier = physics?.emote.withRoleConsideration ? roleSize(badges) : (emote.count > 1 ? 1 + Math.log2(emote.count) * 0.3 : 1);
-      const emoteWidth = size * multiplier;
-      const emoteHeight = physics ? emoteWidth * physics.emote.size.height / physics.emote.size.width : emoteWidth;
-      const node = emoteNode(emote, emoteWidth, emoteHeight, physics?.emote.size.frameless ?? true);
+      const node = emoteNode(emote, frameSize.width * ratio * multiplier, frameSize.height * ratio * multiplier);
       add(node);
       if (physics && !still) {
         const body = physicsBody(node, physics, duration / 1000, width, height, ratio);

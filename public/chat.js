@@ -54,8 +54,9 @@ export function messageEmotes(message, catalog, sources) {
     if (emote.overlay && base) {
       base.layers.push(emote);
     } else {
-      base = { ...emote, layers: [] };
-      output.push(base);
+      const particle = { ...emote, layers: [] };
+      output.push(particle);
+      base = emote.overlay ? null : particle;
     }
   }
   return output;

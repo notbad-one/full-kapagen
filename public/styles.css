@@ -77,7 +77,7 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
 .button-primary { background: var(--accent); color: var(--accent-ink); font-weight: 750; }
 .button-primary:not(:disabled):hover { background: #d5ff82; }
 .button-primary:disabled { background: #30382a; color: #a6b695; border-color: #414d36; }
-.button-quiet { color: var(--muted); }
+.button-quiet { color: var(--muted); background: transparent; }
 .button-quiet:not([aria-disabled=true]):hover { color: var(--accent); background: #252d25; }
 .button-quiet[aria-disabled=true] { opacity: .66; }
 .icon-button { min-width: 40px; padding: 0; }
@@ -132,7 +132,6 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
 .scene-spark::after { width: 100%; height: 20%; top: 40%; }
 .particle, .snow { position: absolute; top: 0; left: 0; pointer-events: none; }
 .particle img { object-fit: contain; width: 100%; height: 100%; position: absolute; inset: 0; }
-.particle--stretch img { object-fit: fill; }
 .snow { background: #f0f8ff; border-radius: 50%; }
 
 .preview-controls { min-height: 73px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -185,6 +184,61 @@ input[aria-invalid=true] { border-color: var(--error) !important; }
 .da-effect { grid-column: 1 / -1; flex-direction: row; min-height: 37px; }
 
 .sliders { display: grid; gap: 15px; margin-top: 20px; }
+#basic-appearance:not([hidden]) ~ .sliders { margin-top: 15px; }
+
+.physics-editor { margin-top: 16px; }
+.physics-editor details { border-top: 1px solid var(--border); }
+.physics-editor details:last-of-type { border-bottom: 1px solid var(--border); }
+.physics-editor summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 40px; padding: 8px 2px; cursor: pointer; list-style: none;
+  font-size: .87rem; font-weight: 700;
+}
+.physics-editor summary:hover { color: var(--accent); }
+.physics-editor summary::-webkit-details-marker { display: none; }
+.physics-editor summary::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-inline: 5px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.physics-editor details[open] > summary::after { transform: rotate(225deg); }
+.physics-content { display: grid; gap: 12px; padding: 3px 2px 14px; }
+.physics-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; }
+.physics-fields > label, .physics-field label, .physics-images { font-size: .81rem; color: #e2e8e7; }
+.physics-fields label > input[type=number], .physics-field select, .physics-images textarea { margin-top: 4px; }
+.physics-editor input[data-physics][type=number],
+.physics-editor select, .physics-editor textarea {
+  color: var(--text); background: #15191c; border: 1px solid #424950; border-radius: 7px;
+  width: 100%; min-width: 0; height: 36px; font: 400 .86rem/1.35 Golos, system-ui, sans-serif;
+  padding: 4px 8px; caret-color: var(--accent);
+}
+.physics-editor :is(input, select):disabled { opacity: .63; }
+.physics-editor textarea { min-height: 65px; padding: 8px; resize: vertical; }
+.physics-editor textarea::placeholder { color: #9aa5ac; }
+.physics-editor textarea[aria-invalid=true] { border-color: var(--error); }
+.physics-editor input[type=number] { appearance: textfield; }
+.physics-editor input::-webkit-inner-spin-button { appearance: none; }
+.physics-check, .physics-fields > .physics-check {
+  display: flex; align-items: center; gap: 7px;
+  font-size: .82rem; font-weight: 500; color: #e2e8e7; cursor: pointer;
+}
+.physics-check input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.physics-checks { display: grid; gap: 7px; }
+.physics-variations { display: grid; gap: 6px; }
+.physics-variations > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 70px));
+  align-items: center; gap: 7px; font-size: .8rem;
+}
+.physics-variations .variation-head { color: var(--muted); font-size: .73rem; }
+.physics-content .field-help { margin-top: -6px; }
+.physics-boundaries { margin: 0; padding: 0; border: 0; }
+.physics-boundaries legend { margin-bottom: 6px; padding: 0; font-size: .81rem; font-weight: 600; }
+#da-reset { min-height: 31px; white-space: normal; text-align: left; padding-inline: 3px; margin-top: 4px; }
+#da-reset svg { width: 15px; height: 15px; }
+
+@media (min-width: 850px) and (min-height: 830px) {
+  .workbench:has(.physics-editor:not([hidden])) > .preview-panel { position: sticky; top: 16px; }
+}
+
 .slider > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: .85rem; }
 .slider label { color: #e2e8e7; font-weight: 530; }
 .slider output { color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -251,6 +305,7 @@ dialog .inline-status { margin: 8px 0 0; }
   .topbar .button { white-space: normal; }
   .preview-controls { flex-wrap: wrap; padding-block: 8px; }
   .preview-controls .button-quiet { justify-content: flex-start; }
+  .physics-variations > div { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 54px)); gap: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

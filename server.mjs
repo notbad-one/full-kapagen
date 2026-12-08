@@ -9,7 +9,7 @@ const types = {
 };
 const assets = new Set([
   "index.html", "overlay.html", "styles.css", "config.js", "app.js", "overlay.js",
-  "chat.js", "stage.js", "demo.js", "golos-cyrillic.woff2", "golos-latin.woff2",
+  "chat.js", "stage.js", "demo.js", "physics-editor.js", "golos-cyrillic.woff2", "golos-latin.woff2",
 ]);
 
 function json(response, status, value) {
@@ -57,7 +57,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       "Content-Type": types[filename.split(".").at(-1)],
       "Cache-Control": "no-cache",
-      "Content-Security-Policy": "default-src 'self'; img-src 'self' https://*.jtvnw.net https://*.7tv.app https://*.betterttv.net https://*.frankerfacez.com; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://irc-ws.chat.twitch.tv; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://irc-ws.chat.twitch.tv; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
     });
     response.end(contents);
   } catch (error) {

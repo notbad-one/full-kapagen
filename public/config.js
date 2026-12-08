@@ -1,6 +1,8 @@
 export const providers = ["twitch", "seventv", "bttv", "ffz"];
 export const effects = ["burst", "rain", "float", "da"];
 export const ranges = { size: [10, 240], duration: [0.5, 30], limit: [1, 50] };
+export const customImageLimit = 4;
+export const customImageLength = 256;
 export const defaults = {
   channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
   providers, physics: null,
@@ -29,6 +31,17 @@ function variation(input, base, spread, min, max) {
   };
 }
 
+export function customImageUrl(value, base) {
+  if (typeof value !== "string" || !value.trim() || value.length > customImageLength) return "";
+  try {
+    const url = new URL(value.trim(), base);
+    if (url.protocol === "https:" && !url.username && !url.password && url.href.length <= customImageLength) return url.href;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
 export function normalizePhysics(source) {
   if (!source || typeof source !== "object" || Array.isArray(source)) return null;
   const { emote, gravity, force, screenBorder, animation, snowify } = source;
@@ -51,7 +64,11 @@ export function normalizePhysics(source) {
       frictionAir: variation(emote?.frictionAir, 0.01, 0, 0, 1),
       frictionStatic: variation(emote?.frictionStatic, 0.5, 0, 0, 1),
       withAggregation: emote?.withAggregation === true,
+      withExternalAggregation: emote?.withExternalAggregation === true,
       withRoleConsideration: emote?.withRoleConsideration === true,
+      customImages: Array.isArray(emote?.customImages)
+        ? emote.customImages.map((url) => customImageUrl(url)).filter(Boolean).slice(0, customImageLimit)
+        : [],
     },
     gravity: { x: gravity?.x === "sin" ? "sin" : numeric(gravity?.x, 0, -3, 3), y: numeric(gravity?.y, 0.5, -3, 3) },
     force: {
@@ -67,19 +84,28 @@ export function normalizePhysics(source) {
     },
     animation: {
       type: ["fade", "grow", "shrink", "explode"].includes(animation?.type) ? animation.type : "fade",
-      duration: numeric(animation?.duration, 2500, 500, 30000),
+      duration: Math.round(numeric(animation?.duration, 2500, 500, 30000)),
     },
     snowify: { enabled: snowify?.enabled === true, intensity: numeric(snowify?.intensity, 0.5, 0, 1) },
   };
 }
 
 export function normalizeSettings(input = {}) {
-  const physics = normalizePhysics(input.physics);
+  const effect = effects.includes(input.effect) ? input.effect : defaults.effect;
+  const physics = normalizePhysics(input.physics) ?? (effect === "da" ? normalizePhysics({}) : null);
+  const da = effect === "da";
+  const size = numeric(input.size, da ? physics.emote.size.width : defaults.size, ...ranges.size);
+  const duration = numeric(input.duration, da ? physics.animation.duration / 1000 : defaults.duration, ...ranges.duration);
+  if (da) {
+    // Older OBS links could override the imported width and duration with the main sliders.
+    const frame = physics.emote.size;
+    frame.height = clamp(frame.height * (size / frame.width), ...ranges.size);
+    frame.width = size;
+    physics.animation.duration = Math.round(duration * 1000);
+  }
   return {
     channel: channelLogin(input.channel),
-    effect: effects.includes(input.effect) && (input.effect !== "da" || physics) ? input.effect : defaults.effect,
-    size: numeric(input.size, defaults.size, ...ranges.size),
-    duration: numeric(input.duration, defaults.duration, ...ranges.duration),
+    effect, size, duration,
     limit: Math.round(numeric(input.limit, defaults.limit, ...ranges.limit)),
     providers: Array.isArray(input.providers) ? providers.filter((provider) => input.providers.includes(provider)) : providers,
     physics,

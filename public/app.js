@@ -1,7 +1,8 @@
-import { channelLogin, defaults, normalizeSettings, overlayUrl } from "./config.js";
+import { channelLogin, defaults, normalizePhysics, normalizeSettings, overlayUrl } from "./config.js";
 import { subscribeToChat } from "./chat.js";
 import { createStage, emoteImage } from "./stage.js";
 import { demoEmotes } from "./demo.js";
+import { createPhysicsEditor } from "./physics-editor.js";
 
 const $ = (selector) => document.querySelector(selector);
 const storageKey = "kappagen-settings-v1";
@@ -37,6 +38,12 @@ let unsubscribe;
 let toastTimer;
 let testTimer;
 let importRequest;
+
+const renderPhysics = createPhysicsEditor($("#physics-editor"), (physics) => {
+  applyPhysics(physics);
+  save();
+  render();
+});
 
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -96,13 +103,14 @@ function setConnection(next) {
 }
 
 function render() {
-  $("#da-effect").hidden = !settings.physics;
+  const isPhysics = settings.effect === "da";
+  $("#basic-appearance").hidden = isPhysics;
+  renderPhysics(isPhysics ? settings.physics : null);
   for (const effect of effects) effect.checked = effect.value === settings.effect;
   for (const source of inputs) source.checked = settings.providers.includes(source.value);
   for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !settings.providers.includes(image.dataset.source);
   for (const [key, unit] of [["size", " px"], ["duration", " с"], ["limit", ""]]) {
     const slider = $(`#${key}`);
-    if (key === "duration") slider.step = settings.effect === "da" ? "0.001" : "0.1";
     slider.value = settings[key];
     slider.style.setProperty("--fill", `${(slider.value - slider.min) / (slider.max - slider.min) * 100}%`);
     $(`#${key}-value`).value = number.format(settings[key]) + unit;
@@ -114,6 +122,12 @@ function render() {
   else openOverlay.removeAttribute("href");
   openOverlay.setAttribute("aria-disabled", String(!href));
   showCatalog();
+}
+
+function applyPhysics(physics) {
+  settings.physics = physics;
+  settings.size = physics.emote.size.width;
+  settings.duration = physics.animation.duration / 1000;
 }
 
 function connect() {
@@ -168,6 +182,7 @@ $("#channel-form").addEventListener("submit", (event) => {
 for (const effect of effects) {
   effect.addEventListener("change", () => {
     settings.effect = effect.value;
+    if (settings.effect === "da") applyPhysics(settings.physics ?? normalizePhysics({}));
     save();
     render();
   });
@@ -289,7 +304,7 @@ $("#import-form").addEventListener("submit", async (event) => {
     importDialog.close();
     const details = [];
     if (!result.channel) details.push("Логин Twitch можно ввести вручную.");
-    if (result.skippedImages) details.push("Пользовательские изображения пропущены.");
+    if (result.skippedImages) details.push("Часть ссылок на изображения пропущена.");
     toast(["Настройки DonationAlerts импортированы.", ...details].join(" "));
   } catch (error) {
     if (!controller.signal.aborted) showImportError(error.message === "Failed to fetch"

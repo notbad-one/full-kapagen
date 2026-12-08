@@ -1,4 +1,4 @@
-import { channelLogin, normalizePhysics } from "./public/config.js";
+import { channelLogin, customImageUrl, normalizePhysics } from "./public/config.js";
 
 const api = "https://api-chat.donationalerts.com";
 
@@ -52,6 +52,8 @@ export async function importDonationAlerts(link) {
   if (!raw?.emote?.size || !raw?.animation) {
     throw new ImportError(502, "DonationAlerts не вернул настройки Kappagen для этой ссылки.");
   }
+  const images = Array.isArray(raw.emote.customImages) ? raw.emote.customImages : [];
+  raw.emote.customImages = images.map((url) => customImageUrl(url, "https://chat.donationalerts.com/"));
   const physics = normalizePhysics(raw);
   let channel = "";
   const platform = await platformRequest;
@@ -61,6 +63,6 @@ export async function importDonationAlerts(link) {
 
   return {
     channel, physics, size: physics.emote.size.width, duration: physics.animation.duration / 1000,
-    skippedImages: Array.isArray(raw.emote.customImages) && raw.emote.customImages.length > 0,
+    skippedImages: physics.emote.customImages.length < images.length,
   };
 }
