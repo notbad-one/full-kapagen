@@ -25,9 +25,11 @@ function emoteNode(emote) {
 }
 
 export function emoteDimensions(frame, imageWidth, imageHeight, stageWidth) {
-  const width = Math.max(frame.width, frame.height * imageWidth / imageHeight);
-  const scale = Math.min(1, stageWidth / width);
-  return { width: width * scale, height: frame.height * scale };
+  const wideLimit = Math.min(frame.height * 4, stageWidth / 4);
+  const maxWidth = Math.min(stageWidth, Math.max(frame.width, wideLimit));
+  const desiredWidth = Math.max(frame.width, frame.height * imageWidth / imageHeight);
+  const width = Math.min(desiredWidth, maxWidth);
+  return { width, height: frame.height * width / desiredWidth, maxWidth };
 }
 
 function keyframes(effect, width, height, index) {
@@ -222,7 +224,7 @@ export function createStage(root, referenceWidth = 0) {
         const dimensions = emoteDimensions(frame, image.naturalWidth, image.naturalHeight, width);
         node.style.width = `${dimensions.width}px`;
         node.style.height = `${dimensions.height}px`;
-        node.style.setProperty("--emote-max-width", `${width}px`);
+        node.style.setProperty("--emote-max-width", `${dimensions.maxWidth}px`);
         if (physics && !still) {
           const body = physicsBody(node, physics, duration / 1000, stage, dimensions);
           constrainBody(body, width, height);
