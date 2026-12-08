@@ -5,7 +5,7 @@ export const customImageLimit = 4;
 export const customImageLength = 256;
 export const defaults = {
   channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
-  providers, physics: null,
+  providers, emoji: true, physics: null,
 };
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -108,6 +108,7 @@ export function normalizeSettings(input = {}) {
     effect, size, duration,
     limit: Math.round(numeric(input.limit, defaults.limit, ...ranges.limit)),
     providers: Array.isArray(input.providers) ? providers.filter((provider) => input.providers.includes(provider)) : providers,
+    emoji: input.emoji !== false,
     physics,
   };
 }
@@ -116,6 +117,7 @@ export function overlayUrl(settings, site) {
   const url = new URL("/overlay", site);
   for (const key of ["channel", "effect", "size", "duration", "limit"]) url.searchParams.set(key, settings[key]);
   url.searchParams.set("sources", settings.providers.join(","));
+  if (settings.emoji === false) url.searchParams.set("emoji", "0");
   if (settings.effect === "da") url.searchParams.set("physics", JSON.stringify(settings.physics));
   return url.href;
 }
@@ -126,6 +128,7 @@ export function settingsFromUrl(query) {
     if (input[key]?.trim()) input[key] = Number(input[key]);
   }
   input.providers = input.sources?.split(",");
+  input.emoji = input.emoji !== "0";
   try { input.physics = JSON.parse(input.physics); } catch { input.physics = null; }
   return normalizeSettings(input);
 }

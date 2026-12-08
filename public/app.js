@@ -15,6 +15,7 @@ const scenery = [
   [17, 26, 13, -17], [50, 51, 22, -9], [77, 29, 15, 14],
   [63, 24, 9, 15], [81, 69, 16, -12], [30, 67, 15, 16],
   [35, 29, 10, 12], [66, 75, 12, 12], [15, 72, 10, -9],
+  [88, 49, 8, 12],
 ];
 const sparks = [
   [12, 47, 2.4, 20], [26, 40, 1.5, 0], [45, 22, 1.4, 0], [48, 77, 1.8, 15],
@@ -108,7 +109,8 @@ function render() {
   renderPhysics(isPhysics ? settings.physics : null);
   for (const effect of effects) effect.checked = effect.value === settings.effect;
   for (const source of inputs) source.checked = settings.providers.includes(source.value);
-  for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !settings.providers.includes(image.dataset.source);
+  $("#emoji-source").checked = settings.emoji;
+  for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !sourceEnabled(image.dataset.source);
   for (const [key, unit] of [["size", " px"], ["duration", " с"], ["limit", ""]]) {
     const slider = $(`#${key}`);
     slider.value = settings[key];
@@ -122,6 +124,10 @@ function render() {
   else openOverlay.removeAttribute("href");
   openOverlay.setAttribute("aria-disabled", String(!href));
   showCatalog();
+}
+
+function sourceEnabled(source) {
+  return source === "emoji" ? settings.emoji : settings.providers.includes(source);
 }
 
 function applyPhysics(physics) {
@@ -194,6 +200,11 @@ for (const source of inputs) {
     render();
   });
 }
+$("#emoji-source").addEventListener("change", (event) => {
+  settings.emoji = event.currentTarget.checked;
+  save();
+  render();
+});
 for (const key of ["size", "duration", "limit"]) {
   $(`#${key}`).addEventListener("input", (event) => {
     settings[key] = Number(event.currentTarget.value);
@@ -216,7 +227,7 @@ function clearPreview() {
 
 $("#clear").addEventListener("click", clearPreview);
 $("#test").addEventListener("click", () => {
-  const enabled = demoEmotes.filter((emote) => settings.providers.includes(emote.source));
+  const enabled = demoEmotes.filter((emote) => sourceEnabled(emote.source));
   if (!enabled.length) {
     toast("Включите хотя бы один источник смайлов.");
     return;

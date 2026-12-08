@@ -1,3 +1,5 @@
+import { emojiIn } from "./twemoji.js";
+
 const endpoint = "wss://irc-ws.chat.twitch.tv:443";
 
 export function twitchEmote(id, name) {
@@ -31,33 +33,48 @@ export function messageEmotes(message, catalog, sources) {
   const enabled = new Set(sources);
   const output = [];
   let base = null;
-  for (let index = 0; index < characters.length;) {
-    if (/\s/u.test(characters[index])) {
-      index++;
-      continue;
-    }
-    const recognized = native.get(index);
-    let emote;
-    if (recognized) {
-      index = recognized.end + 1;
-      if (enabled.has("twitch")) emote = recognized.emote;
-    } else {
-      let end = index + 1;
-      while (end < characters.length && !/\s/u.test(characters[end]) && !native.has(end)) end++;
-      emote = catalog.get(characters.slice(index, end).join(""))?.find((item) => enabled.has(item.source));
-      index = end;
-    }
+  const named = (word) => catalog.get(word)?.find((item) => enabled.has(item.source));
+
+  function append(emote) {
     if (!emote) {
       base = null;
-      continue;
-    }
-    if (emote.overlay && base) {
+    } else if (emote.overlay && base) {
       base.layers.push(emote);
     } else {
       const particle = { ...emote, layers: [] };
       output.push(particle);
       base = emote.overlay ? null : particle;
     }
+  }
+
+  for (let index = 0; index < characters.length;) {
+    if (/\s/u.test(characters[index])) {
+      index++;
+      continue;
+    }
+    const recognized = native.get(index);
+    if (recognized) {
+      index = recognized.end + 1;
+      append(enabled.has("twitch") ? recognized.emote : undefined);
+      continue;
+    }
+
+    let end = index + 1;
+    while (end < characters.length && !/\s/u.test(characters[end]) && !native.has(end)) end++;
+    const word = characters.slice(index, end).join("");
+    index = end;
+    const emote = named(word);
+    if (emote || !enabled.has("emoji")) {
+      append(emote);
+      continue;
+    }
+    let offset = 0;
+    for (const { index: start, emote: emoji } of emojiIn(word)) {
+      if (start > offset) append(named(word.slice(offset, start)));
+      append(emoji);
+      offset = start + emoji.name.length;
+    }
+    if (offset < word.length) append(named(word.slice(offset)));
   }
   return output;
 }
@@ -91,7 +108,8 @@ export function subscribeToChat(channel, { getSettings, onEmotes, onStatus = () 
 
   function display(message) {
     const settings = getSettings();
-    const emotes = messageEmotes(message, catalog, settings.providers);
+    const sources = settings.emoji ? [...settings.providers, "emoji"] : settings.providers;
+    const emotes = messageEmotes(message, catalog, sources);
     if (emotes.length) onEmotes(emotes, message.tags.badges ?? "");
   }
 

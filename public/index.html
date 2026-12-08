@@ -80,6 +80,7 @@
             <label class="source source-seventv"><input type="checkbox" name="source" value="seventv" checked><span class="source-dot"></span>7TV</label>
             <label class="source source-bttv"><input type="checkbox" name="source" value="bttv" checked><span class="source-dot"></span>BetterTTV</label>
             <label class="source source-ffz"><input type="checkbox" name="source" value="ffz" checked><span class="source-dot"></span>FFZ</label>
+            <label class="source source-emoji"><input type="checkbox" id="emoji-source" checked><span class="source-dot"></span>Twemoji</label>
           </div>
           <p class="inline-status" id="catalog-status" role="status" hidden></p>
         </div>
@@ -122,7 +123,7 @@
                   <label>Ширина, px<input type="number" data-physics="emote.size.width" min="10" max="240" step="any"></label>
                   <label>Высота, px<input type="number" data-physics="emote.size.height" min="10" max="240" step="any"></label>
                 </div>
-                <label class="physics-check"><input type="checkbox" data-physics="emote.size.frameless">Без рамки столкновений</label>
+                <label class="physics-check" title="С компактной рамкой изображения могут частично перекрываться до столкновения"><input type="checkbox" data-physics="emote.size.frameless">Компактная рамка столкновений</label>
                 <div class="physics-variations">
                   <div class="variation-head" aria-hidden="true"><span>Появление</span><span>Значение</span><span>Разброс</span></div>
                   <div data-variation="emote.position.x"></div>

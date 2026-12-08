@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { resolveCollisions } from "../public/physics.js";
+
+const body = (properties = {}) => ({
+  x: 0, y: 0, vx: 0, vy: 0, radiusX: 10, radiusY: 10,
+  inverseMass: 1, bounce: 1, friction: 0, ...properties,
+});
+
+test("overlapping emotes bounce apart and conserve speed in an elastic collision", () => {
+  const left = body({ vx: 60 });
+  const right = body({ x: 18, vx: -40 });
+  resolveCollisions([left, right]);
+  assert.equal(right.x - left.x, 20);
+  assert.equal(left.vx, -40);
+  assert.equal(right.vx, 60);
+});
+
+test("emotes that are separating keep their velocities while overlap is corrected", () => {
+  const upper = body({ vy: -25, inverseMass: 0.25 });
+  const lower = body({ y: 15, vy: 15 });
+  resolveCollisions([upper, lower]);
+  assert.deepEqual([upper.y, lower.y], [-1, 19]);
+  assert.deepEqual([upper.vy, lower.vy], [-25, 15]);
+});
+
+test("an inelastic collision respects different masses and tangential friction", () => {
+  const light = body({ vx: 10, vy: 4, bounce: 0, friction: 0.5 });
+  const heavy = body({ x: 19, inverseMass: 0.25, bounce: 0, friction: 0.5 });
+  resolveCollisions([light, heavy]);
+  assert.deepEqual([light.vx, heavy.vx], [2, 2]);
+  assert(Math.abs(light.vy - heavy.vy) < 1e-10);
+});
+
+test("emotes only interact when both rectangles overlap", () => {
+  const left = body({ y: 20, vx: 60 });
+  const right = body({ x: 10, vx: -40 });
+  const before = structuredClone([left, right]);
+  resolveCollisions([left, right]);
+  assert.deepEqual([left, right], before);
+});

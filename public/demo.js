@@ -1,4 +1,5 @@
 import { twitchEmote } from "./chat.js";
+import { twemoji } from "./twemoji.js";
 
 export const demoEmotes = [
   { source: "seventv", name: "peepoHey", url: "https://cdn.7tv.app/emote/01FNEY98Y8000EJT2EVEY3DXJZ/3x.webp" },
@@ -10,4 +11,5 @@ export const demoEmotes = [
   { source: "seventv", name: "peepoHappy", url: "https://cdn.7tv.app/emote/01GCW60HF80003A7ECGBKF859Y/3x.webp" },
   { source: "bttv", name: "monkaS", url: "https://cdn.betterttv.net/emote/56e9f494fff3cc5c35e5287e/3x" },
   { source: "ffz", name: "MikuSway", url: "https://cdn.frankerfacez.com/emote/723102/animated/4" },
+  twemoji("🥳"),
 ];

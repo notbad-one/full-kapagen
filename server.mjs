@@ -9,7 +9,7 @@ const types = {
 };
 const assets = new Set([
   "index.html", "overlay.html", "styles.css", "config.js", "app.js", "overlay.js",
-  "chat.js", "stage.js", "demo.js", "physics-editor.js", "golos-cyrillic.woff2", "golos-latin.woff2",
+  "chat.js", "stage.js", "demo.js", "physics.js", "physics-editor.js", "twemoji.js", "golos-cyrillic.woff2", "golos-latin.woff2",
 ]);
 
 function json(response, status, value) {
