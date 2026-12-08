@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!package.json
+!server.mjs
+!emote-catalog.mjs
+!da-import.mjs
+!public/
+!public/**

@@ -1,0 +1,105 @@
+export const providers = ["twitch", "seventv", "bttv", "ffz"];
+export const effects = ["burst", "rain", "float", "da"];
+export const ranges = { size: [10, 240], duration: [0.5, 30], limit: [1, 50] };
+export const defaults = {
+  channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
+  providers, physics: null,
+};
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const numeric = (value, fallback, min, max) =>
+  isNumber(value) ? clamp(value, min, max) : fallback;
+
+export function channelLogin(value) {
+  if (typeof value !== "string") return "";
+  let login = value.trim().toLowerCase();
+  if (/^(?:https?:\/\/)?(?:www\.)?twitch\.tv\//.test(login)) {
+    const url = new URL(login.includes("://") ? login : `https://${login}`);
+    login = url.pathname.slice(1).replace(/\/$/, "");
+  }
+  login = login.replace(/^[@#]/, "");
+  return /^[a-z0-9_]{1,25}$/.test(login) ? login : "";
+}
+
+function variation(input, base, spread, min, max) {
+  return {
+    base: numeric(input?.base, base, min, max),
+    deviation: numeric(input?.deviation, spread, 0, max - min),
+  };
+}
+
+export function normalizePhysics(source) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const { emote, gravity, force, screenBorder, animation, snowify } = source;
+  return {
+    emote: {
+      size: {
+        width: numeric(emote?.size?.width, 28, ...ranges.size),
+        height: numeric(emote?.size?.height, 28, ...ranges.size),
+        frameless: emote?.size?.frameless !== false,
+      },
+      position: {
+        x: variation(emote?.position?.x, 0.5, 0.5, -2, 3),
+        y: variation(emote?.position?.y, -0.1, 0.05, -2, 3),
+      },
+      angle: variation(emote?.angle, 90, 90, -360, 360),
+      opacity: variation(emote?.opacity, 1, 0, 0, 1),
+      density: variation(emote?.density, 0.055, 0.045, 0.001, 1),
+      restitution: variation(emote?.restitution, 0.055, 0.045, 0, 1),
+      friction: variation(emote?.friction, 0.1, 0, 0, 1),
+      frictionAir: variation(emote?.frictionAir, 0.01, 0, 0, 1),
+      frictionStatic: variation(emote?.frictionStatic, 0.5, 0, 0, 1),
+      withAggregation: emote?.withAggregation === true,
+      withRoleConsideration: emote?.withRoleConsideration === true,
+    },
+    gravity: { x: gravity?.x === "sin" ? "sin" : numeric(gravity?.x, 0, -3, 3), y: numeric(gravity?.y, 0.5, -3, 3) },
+    force: {
+      angle: numeric(force?.angle, 0, -360, 360),
+      module: numeric(force?.module, 0.01, 0, 1),
+      angularDeviation: numeric(force?.angularDeviation, 1, 0, 360),
+    },
+    screenBorder: {
+      withTop: screenBorder?.withTop === true,
+      withLeft: screenBorder?.withLeft !== false,
+      withRight: screenBorder?.withRight !== false,
+      withBottom: screenBorder?.withBottom !== false,
+    },
+    animation: {
+      type: ["fade", "grow", "shrink", "explode"].includes(animation?.type) ? animation.type : "fade",
+      duration: numeric(animation?.duration, 2500, 500, 30000),
+    },
+    snowify: { enabled: snowify?.enabled === true, intensity: numeric(snowify?.intensity, 0.5, 0, 1) },
+  };
+}
+
+export function normalizeSettings(input = {}) {
+  const physics = normalizePhysics(input.physics);
+  return {
+    channel: channelLogin(input.channel),
+    effect: effects.includes(input.effect) && (input.effect !== "da" || physics) ? input.effect : defaults.effect,
+    size: numeric(input.size, defaults.size, ...ranges.size),
+    duration: numeric(input.duration, defaults.duration, ...ranges.duration),
+    limit: Math.round(numeric(input.limit, defaults.limit, ...ranges.limit)),
+    providers: Array.isArray(input.providers) ? providers.filter((provider) => input.providers.includes(provider)) : providers,
+    physics,
+  };
+}
+
+export function overlayUrl(settings, site) {
+  const url = new URL("/overlay", site);
+  for (const key of ["channel", "effect", "size", "duration", "limit"]) url.searchParams.set(key, settings[key]);
+  url.searchParams.set("sources", settings.providers.join(","));
+  if (settings.effect === "da") url.searchParams.set("physics", JSON.stringify(settings.physics));
+  return url.href;
+}
+
+export function settingsFromUrl(query) {
+  const input = Object.fromEntries(new URLSearchParams(query));
+  for (const key of ["size", "duration", "limit"]) {
+    if (input[key]?.trim()) input[key] = Number(input[key]);
+  }
+  input.providers = input.sources?.split(",");
+  try { input.physics = JSON.parse(input.physics); } catch { input.physics = null; }
+  return normalizeSettings(input);
+}

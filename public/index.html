@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Оверлей Twitch-смайлов для OBS с поддержкой 7TV, BetterTTV и FrankerFaceZ.">
+  <title>Kappagen Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M8 10h.01M16 10h.01M9 13c1.6 2 4.4 2 6 0"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7m7 0a5 5 0 0 0 0-7M5.5 5.5a9.2 9.2 0 0 0 0 13m13 0a9.2 9.2 0 0 0 0-13"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6M4 6v5h5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h3m4 0h9M4 12h10m4 0h2M4 17h3m4 0h9"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-burst" viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6 8 8m8 8 2.4 2.4m0-12.8L16 8m-8 8-2.4 2.4"/><circle cx="12" cy="12" r="1.5"/></symbol>
+    <symbol id="i-rain" viewBox="0 0 24 24"><path d="m8 3-3 6m14-6-3 6m-2 0-3 6m-3 0-3 6m14-6-3 6"/></symbol>
+    <symbol id="i-float" viewBox="0 0 24 24"><path d="M7 20V8m-3 3 3-3 3 3m7 5V4m-3 3 3-3 3 3"/></symbol>
+    <symbol id="i-twitch" viewBox="0 0 24 24"><path d="M5 4h15v11l-5 5h-5l-3 2v-2H4V7l1-3Z"/><path d="M10 8v5m5-5v5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 4-8 4-8-4 8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
+        <span>Kappagen<span class="brand-suffix"> Studio</span></span>
+      </a>
+      <button class="button button-outline" id="open-import" type="button"><svg><use href="#i-import"/></svg> Импорт из DonationAlerts</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Смайлы на стриме<span>.</span></h1>
+        <p>Превратите реакции из чата Twitch в анимированный оверлей OBS.</p>
+      </div>
+      <div class="connection" id="connection" data-state="idle" role="status">
+        <span class="status-dot"></span><span id="connection-text">Чат не подключён</span>
+      </div>
+    </section>
+
+    <div class="workbench">
+      <section class="panel preview-panel" aria-labelledby="preview-title">
+        <div class="panel-header">
+          <div class="panel-title"><span class="section-icon"><svg><use href="#i-live"/></svg></span><h2 id="preview-title">Предпросмотр</h2></div>
+          <button type="button" class="icon-button" id="background" title="Переключить фон предпросмотра" aria-label="Однотонный фон предпросмотра" aria-pressed="false"><svg><use href="#i-grid"/></svg></button>
+        </div>
+
+        <div class="preview-content">
+          <div class="preview-viewport" id="viewport">
+            <div class="preview-mode"><span class="status-dot"></span><span id="preview-mode">Демо</span></div>
+            <div class="stage-scene" id="stage-scene" aria-hidden="true"></div>
+            <div class="emote-stage" id="preview-stage" aria-hidden="true"></div>
+            <span class="stage-marker stage-marker-tl"></span><span class="stage-marker stage-marker-tr"></span>
+            <span class="stage-marker stage-marker-bl"></span><span class="stage-marker stage-marker-br"></span>
+            <span class="stage-caption">16:9</span>
+          </div>
+          <div class="preview-controls">
+            <div class="test-controls">
+              <button type="button" class="button button-primary" id="test"><svg><use href="#i-play"/></svg> Тест смайлов</button>
+              <button type="button" class="icon-button" id="clear" title="Очистить предпросмотр" aria-label="Очистить предпросмотр"><svg><use href="#i-reset"/></svg></button>
+            </div>
+            <a class="button button-quiet" id="open-overlay" target="_blank" rel="noopener" aria-disabled="true">Открыть оверлей <svg><use href="#i-external"/></svg></a>
+          </div>
+        </div>
+        <div class="sources">
+          <div class="sources-label"><svg><use href="#i-layers"/></svg><h3>Источники смайлов</h3></div>
+          <div class="source-options">
+            <label class="source source-twitch"><input type="checkbox" name="source" value="twitch" checked><span class="source-dot"></span>Twitch</label>
+            <label class="source source-seventv"><input type="checkbox" name="source" value="seventv" checked><span class="source-dot"></span>7TV</label>
+            <label class="source source-bttv"><input type="checkbox" name="source" value="bttv" checked><span class="source-dot"></span>BetterTTV</label>
+            <label class="source source-ffz"><input type="checkbox" name="source" value="ffz" checked><span class="source-dot"></span>FFZ</label>
+          </div>
+          <p class="inline-status" id="catalog-status" role="status" hidden></p>
+        </div>
+      </section>
+
+      <section class="panel settings-panel" aria-labelledby="settings-title">
+        <div class="panel-header">
+          <div class="panel-title"><span class="section-icon"><svg><use href="#i-settings"/></svg></span><h2 id="settings-title">Настройки</h2></div>
+        </div>
+        <div class="settings-content">
+          <form id="channel-form" novalidate>
+            <label class="control-label" for="channel">Канал Twitch</label>
+            <div class="channel-row">
+              <div class="field-with-icon"><svg><use href="#i-twitch"/></svg><input id="channel" placeholder="Название канала" autocomplete="off" spellcheck="false" maxlength="120" aria-describedby="channel-help"></div>
+              <button class="button button-outline" id="connect" type="submit">Подключить</button>
+            </div>
+            <p class="field-help" id="channel-help">Логин или ссылка на канал</p>
+          </form>
+
+          <fieldset class="effect-fieldset">
+            <legend class="control-label">Эффект</legend>
+            <div class="effect-options">
+              <label class="effect-option"><input type="radio" name="effect" value="burst" checked><svg><use href="#i-burst"/></svg><span>Взрыв</span></label>
+              <label class="effect-option"><input type="radio" name="effect" value="rain"><svg><use href="#i-rain"/></svg><span>Дождь</span></label>
+              <label class="effect-option"><input type="radio" name="effect" value="float"><svg><use href="#i-float"/></svg><span>Всплытие</span></label>
+              <label class="effect-option da-effect" id="da-effect" hidden><input type="radio" name="effect" value="da"><svg><use href="#i-layers"/></svg><span>Физика DonationAlerts</span></label>
+            </div>
+          </fieldset>
+
+          <div class="sliders">
+            <div class="slider"><div><label for="size">Размер смайлов</label><output for="size" id="size-value">96 px</output></div><input id="size" type="range" min="10" max="240" value="96" step="1"></div>
+            <div class="slider"><div><label for="duration">Длительность</label><output for="duration" id="duration-value">4 с</output></div><input id="duration" type="range" min="0.5" max="30" value="4" step="0.1"></div>
+            <div class="slider"><div><label for="limit">Смайлов из сообщения</label><output for="limit" id="limit-value">16</output></div><input id="limit" type="range" min="1" max="50" value="16" step="1"></div>
+          </div>
+        </div>
+        <div class="obs-section">
+          <button type="button" class="button button-primary obs-button" id="copy" disabled><svg><use href="#i-copy"/></svg> Скопировать ссылку для OBS</button>
+          <p id="obs-help" class="field-help">Добавьте её в источник «Браузер» в OBS.</p>
+          <input id="manual-link" class="manual-link" aria-label="Ссылка на оверлей" readonly hidden>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form" novalidate>
+      <div class="dialog-header"><h2 id="import-title">Импорт из DonationAlerts</h2><button class="icon-button" id="close-import" type="button" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div>
+      <p>Скопируйте ссылку на виджет Kappagen в DonationAlerts и вставьте её сюда.</p>
+      <label class="control-label" for="import-url">Ссылка на виджет</label>
+      <input id="import-url" type="password" placeholder="https://chat.donationalerts.com/kappagen.html?…" maxlength="16000" autocomplete="off" spellcheck="false" required aria-describedby="import-error">
+      <p class="inline-status error-text" id="import-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button button-primary" id="import-submit"><svg><use href="#i-import"/></svg> Импортировать</button></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
