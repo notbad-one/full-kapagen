@@ -6,6 +6,11 @@ const sample = ({ base, deviation }) => random(base - deviation, base + deviatio
 const radians = (degrees) => degrees * Math.PI / 180;
 const point = (x, y, angle = 0, scale = 1) =>
   `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) rotate(${angle}deg) scale(${scale})`;
+const mergeMotion = {
+  gravity: { x: 0, y: 0 },
+  screenBorder: { withLeft: true, withRight: true, withTop: true, withBottom: true },
+  animation: { type: "fade" },
+};
 
 export function emoteImage(emote) {
   const image = new Image();
@@ -112,6 +117,38 @@ function physicsBody(node, options, lifetime, stage, frame) {
   };
 }
 
+function mergeBody(node, lifetime, { width, height, ratio }, frame, direction) {
+  const offsetX = Math.cos(direction) * width * 0.39;
+  const offsetY = Math.sin(direction) * height * 0.39;
+  const flightTime = Math.min(1.35, lifetime * 0.6);
+  return {
+    node, options: mergeMotion, merging: true, lifetime, age: 0, ratio,
+    x: width / 2 + offsetX, y: height / 2 + offsetY,
+    vx: -offsetX / flightTime, vy: -offsetY / flightTime,
+    angle: 0, spin: 0, radiusX: frame.width / 2, radiusY: frame.height / 2,
+    inverseMass: 4 / (frame.width * frame.height),
+    air: 0, friction: 0, staticFriction: 0, bounce: 1, opacity: 1,
+  };
+}
+
+function sizeMergeBody(body, width, height) {
+  if (!width || !height) return;
+  const fit = Math.min(1, width * 0.4 / body.radiusX, height * 0.4 / body.radiusY);
+  body.radiusX *= fit;
+  body.radiusY *= fit;
+  body.node.style.width = `${body.radiusX * 2}px`;
+  body.node.style.height = `${body.radiusY * 2}px`;
+  body.node.style.setProperty("--merge-inset", `${Math.min(body.radiusX, body.radiusY) * 0.12}px`);
+}
+
+function mergeTiles(node) {
+  if (node.classList.contains("particle-merged")) return [...node.children];
+  const tile = document.createElement("span");
+  tile.className = "merge-tile";
+  tile.append(...node.children);
+  return [tile];
+}
+
 function moveBody(body, delta) {
   const { gravity } = body.options;
   body.age += delta;
@@ -145,23 +182,51 @@ function constrainBody(body, width, height) {
 
 function renderBody(body) {
   const { animation } = body.options;
-  const ending = clamp(1 - (body.lifetime - body.age) / 0.45, 0, 1);
+  const fade = body.merging ? Math.min(0.45, body.lifetime * 0.22) : 0.45;
+  const ending = clamp(1 - (body.lifetime - body.age) / fade, 0, 1);
   const scale = { grow: 1 + ending * 0.6, shrink: 1 - ending, explode: 1 + ending ** 2 * 1.4 }[animation.type] ?? 1;
-  body.node.style.transform = point(body.x, body.y, body.angle, scale);
+  const pulse = body.mergedAt === undefined ? 1 : 1 + 0.13 * Math.max(0, 1 - (body.age - body.mergedAt) / 0.24) ** 2;
+  body.node.style.transform = point(body.x, body.y, body.angle, scale * pulse);
   body.node.style.opacity = body.opacity * (1 - ending);
 }
 
 export function createStage(root, referenceWidth = 0) {
-  const active = new Set();
+  const active = new Map();
   const bodies = new Map();
+  let retained = 0;
+  let mergeAngle = 0;
   let animationFrame = 0;
   let previous = 0;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function remove(node) {
+    retained -= active.get(node) ?? 0;
     active.delete(node);
     bodies.delete(node);
     node.remove();
+  }
+
+  function combine(a, b, width, height) {
+    const share = a.inverseMass / (a.inverseMass + b.inverseMass);
+    a.x += (b.x - a.x) * share;
+    a.y += (b.y - a.y) * share;
+    a.vx += (b.vx - a.vx) * share;
+    a.vy += (b.vy - a.vy) * share;
+    a.inverseMass *= 1 - share;
+    a.radiusX = Math.hypot(a.radiusX, b.radiusX);
+    a.radiusY = Math.hypot(a.radiusY, b.radiusY);
+    a.lifetime = Math.max(a.lifetime, a.age + b.lifetime - b.age);
+    a.mergedAt = a.age;
+
+    const tiles = [...mergeTiles(a.node), ...mergeTiles(b.node)];
+    a.node.classList.add("particle-merged");
+    a.node.append(...tiles);
+    a.node.style.setProperty("--merge-columns", Math.ceil(Math.sqrt(tiles.length)));
+    sizeMergeBody(a, width, height);
+
+    active.set(a.node, active.get(a.node) + active.get(b.node));
+    active.set(b.node, 0);
+    remove(b.node);
   }
 
   function draw(now) {
@@ -169,10 +234,19 @@ export function createStage(root, referenceWidth = 0) {
     previous = now;
     const { clientWidth, clientHeight } = root;
     const particles = [...bodies.values()];
-    const steps = Math.max(1, Math.ceil(delta * 240));
+    let steps = Math.max(1, Math.ceil(delta * 240));
+    const merge = (a, b) => combine(a, b, clientWidth, clientHeight);
+    for (const body of particles) {
+      if (!body.merging) continue;
+      if (body.radiusX > clientWidth * 0.4 || body.radiusY > clientHeight * 0.4) {
+        sizeMergeBody(body, clientWidth, clientHeight);
+      }
+      const speed = Math.max(Math.abs(body.vx) / body.radiusX, Math.abs(body.vy) / body.radiusY);
+      steps = Math.max(steps, Math.ceil(delta * speed));
+    }
     for (let step = 0; step < steps; step++) {
       for (const body of particles) moveBody(body, delta / steps);
-      resolveCollisions(particles);
+      resolveCollisions(particles, merge);
       for (const body of particles) constrainBody(body, clientWidth, clientHeight);
     }
     for (const [node, body] of bodies) {
@@ -183,12 +257,13 @@ export function createStage(root, referenceWidth = 0) {
   }
 
   function add(node) {
-    if (active.size >= 120) {
-      const oldest = active.values().next().value;
+    if (retained >= 120) {
+      const oldest = active.keys().next().value;
       oldest.getAnimations().forEach((animation) => animation.cancel());
       remove(oldest);
     }
-    active.add(node);
+    active.set(node, 1);
+    retained++;
     root.append(node);
   }
 
@@ -198,7 +273,8 @@ export function createStage(root, referenceWidth = 0) {
     if (!width || !height) return;
     const ratio = referenceWidth ? width / referenceWidth : 1;
     const stage = { width, height, ratio };
-    const physics = settings.effect === "da" ? settings.physics : null;
+    const { effect } = settings;
+    const physics = effect === "da" ? settings.physics : null;
     const frameSize = physics?.emote.size ?? { width: settings.size, height: settings.size };
     const duration = physics?.animation.duration ?? settings.duration * 1000;
     const still = referenceWidth && reducedMotion.matches;
@@ -208,6 +284,8 @@ export function createStage(root, referenceWidth = 0) {
       : emotes;
     const grouped = physics?.emote.withAggregation || physics?.emote.withExternalAggregation;
     const selected = (grouped ? aggregate(objects, physics.emote) : objects).slice(0, settings.limit);
+    const direction = mergeAngle;
+    if (effect === "merge") mergeAngle += 2.4;
     selected.forEach((emote, index) => {
       const multiplier = physics?.emote.withRoleConsideration ? roleSize(badges) : (emote.count > 1 ? 1 + Math.log2(emote.count) * 0.3 : 1);
       const frame = { width: frameSize.width * ratio * multiplier, height: frameSize.height * ratio * multiplier };
@@ -225,8 +303,11 @@ export function createStage(root, referenceWidth = 0) {
         node.style.width = `${dimensions.width}px`;
         node.style.height = `${dimensions.height}px`;
         node.style.setProperty("--emote-max-width", `${dimensions.maxWidth}px`);
-        if (physics && !still) {
-          const body = physicsBody(node, physics, duration / 1000, stage, dimensions);
+        if ((physics || effect === "merge") && !still) {
+          const body = physics
+            ? physicsBody(node, physics, duration / 1000, stage, dimensions)
+            : mergeBody(node, duration / 1000, stage, dimensions, direction + index * 2 * Math.PI / selected.length);
+          if (body.merging) sizeMergeBody(body, width, height);
           constrainBody(body, width, height);
           renderBody(body);
           bodies.set(node, body);
@@ -239,10 +320,10 @@ export function createStage(root, referenceWidth = 0) {
 
         const spot = point(random(width * 0.15, width * 0.85), random(height * 0.2, height * 0.8));
         const motion = still ? [{ transform: spot, opacity: 1 }, { transform: spot, opacity: 0 }]
-          : keyframes(settings.effect, width, height, index);
+          : keyframes(effect, width, height, index);
         const animation = node.animate(motion, {
           duration, delay: still ? 0 : index * (demo ? 35 : 16), fill: "both",
-          easing: settings.effect === "burst" ? "cubic-bezier(.13,.75,.32,1)" : "linear",
+          easing: effect === "burst" ? "cubic-bezier(.13,.75,.32,1)" : "linear",
         });
         animation.onfinish = () => remove(node);
       }
@@ -270,12 +351,13 @@ export function createStage(root, referenceWidth = 0) {
   }
 
   function clear() {
-    for (const node of active) {
+    for (const node of active.keys()) {
       node.getAnimations().forEach((animation) => animation.cancel());
       remove(node);
     }
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
+    mergeAngle = 0;
   }
 
   return { emit, clear, snow };

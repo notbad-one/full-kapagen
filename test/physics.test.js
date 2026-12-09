@@ -39,3 +39,26 @@ test("emotes only interact when both rectangles overlap", () => {
   resolveCollisions([left, right]);
   assert.deepEqual([left, right], before);
 });
+
+test("merged bodies consume each overlapping partner once and can merge again", () => {
+  const first = body({ merging: true, age: 0, lifetime: 4 });
+  const second = { ...first, x: 16 };
+  const third = { ...first, x: 25 };
+  const bodies = [first, second, third];
+  const consumed = [];
+  resolveCollisions(bodies, (survivor, partner) => {
+    assert.equal(survivor, first);
+    consumed.push(partner);
+    survivor.radiusX += partner.radiusX;
+  });
+  assert.deepEqual(consumed, [second, third]);
+  assert.deepEqual(bodies, [first]);
+});
+
+test("merges skip distant, expired and bouncing emotes", () => {
+  const fresh = body({ merging: true, age: 1, lifetime: 4 });
+  const bodies = [fresh, { ...fresh, x: 30 }, { ...fresh, age: 4 }, body()];
+  const before = structuredClone(bodies);
+  resolveCollisions(bodies, () => assert.fail("unexpected merge"));
+  assert.deepEqual(bodies, before);
+});

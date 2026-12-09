@@ -1,5 +1,5 @@
 export const providers = ["twitch", "seventv", "bttv", "ffz"];
-export const effects = ["burst", "rain", "float", "da"];
+export const effects = ["burst", "rain", "float", "merge", "da"];
 export const ranges = { size: [10, 240], duration: [0.5, 30], limit: [1, 50] };
 export const customImageLimit = 4;
 export const customImageLength = 256;

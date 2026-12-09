@@ -1,12 +1,19 @@
 import { clamp } from "./config.js";
 
-function collide(a, b) {
+function collide(a, b, merge) {
+  if (a.merging !== b.merging) return;
   const dx = b.x - a.x;
   const overlapX = a.radiusX + b.radiusX - Math.abs(dx);
   if (overlapX <= 0) return;
   const dy = b.y - a.y;
   const overlapY = a.radiusY + b.radiusY - Math.abs(dy);
   if (overlapY <= 0) return;
+
+  if (a.merging) {
+    if (a.age >= a.lifetime || b.age >= b.lifetime) return;
+    merge(a, b);
+    return true;
+  }
 
   const horizontal = overlapX < overlapY;
   const position = horizontal ? "x" : "y";
@@ -33,10 +40,10 @@ function collide(a, b) {
   b[tangent] += friction * b.inverseMass;
 }
 
-export function resolveCollisions(bodies) {
+export function resolveCollisions(bodies, merge) {
   for (let first = 0; first < bodies.length; first++) {
     for (let second = first + 1; second < bodies.length; second++) {
-      collide(bodies[first], bodies[second]);
+      if (collide(bodies[first], bodies[second], merge)) bodies.splice(second--, 1);
     }
   }
 }
