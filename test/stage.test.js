@@ -1,14 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaults, overlayUrl, settingsFromUrl } from "../public/config.js";
+import { defaults, effects, normalizeSettings, overlayUrl, settingsFromUrl } from "../public/config.js";
 import { emoteDimensions } from "../public/stage.js";
 
 const frame = { width: 96, height: 96 };
 
-test("the OBS link preserves the merge effect and its basic settings", () => {
-  const settings = { ...defaults, effect: "merge", channel: "example", size: 72, duration: 6, limit: 8 };
-  const url = new URL(overlayUrl(settings, "https://example.com"));
-  assert.deepEqual(settingsFromUrl(url.search), settings);
+test("the OBS link preserves the merge checkbox for every effect", () => {
+  for (const effect of effects) {
+    for (const merge of [false, true]) {
+      const settings = normalizeSettings({ ...defaults, effect, merge, channel: "example", size: 72, duration: 6 });
+      const url = new URL(overlayUrl(settings, "https://example.com"));
+      assert.deepEqual(settingsFromUrl(url.search), settings);
+    }
+  }
+});
+
+test("older merge presets migrate to burst with merging enabled", () => {
+  const saved = normalizeSettings({ effect: "merge" });
+  assert.equal(saved.effect, "burst");
+  assert.equal(saved.merge, true);
+  assert.deepEqual(settingsFromUrl("?effect=merge"), saved);
+  assert.equal(settingsFromUrl("?effect=rain").merge, false);
 });
 
 test("wide emotes gain width while keeping the selected height", () => {

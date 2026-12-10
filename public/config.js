@@ -1,11 +1,11 @@
 export const providers = ["twitch", "seventv", "bttv", "ffz"];
-export const effects = ["burst", "rain", "float", "merge", "da"];
+export const effects = ["burst", "rain", "float", "da"];
 export const ranges = { size: [10, 240], duration: [0.5, 30], limit: [1, 50] };
 export const customImageLimit = 4;
 export const customImageLength = 256;
 export const defaults = {
   channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
-  providers, emoji: true, physics: null,
+  providers, emoji: true, merge: false, physics: null,
 };
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -109,6 +109,7 @@ export function normalizeSettings(input = {}) {
     limit: Math.round(numeric(input.limit, defaults.limit, ...ranges.limit)),
     providers: Array.isArray(input.providers) ? providers.filter((provider) => input.providers.includes(provider)) : providers,
     emoji: input.emoji !== false,
+    merge: input.merge === true || (input.merge === undefined && input.effect === "merge"),
     physics,
   };
 }
@@ -118,6 +119,7 @@ export function overlayUrl(settings, site) {
   for (const key of ["channel", "effect", "size", "duration", "limit"]) url.searchParams.set(key, settings[key]);
   url.searchParams.set("sources", settings.providers.join(","));
   if (settings.emoji === false) url.searchParams.set("emoji", "0");
+  if (settings.merge) url.searchParams.set("merge", "1");
   if (settings.effect === "da") url.searchParams.set("physics", JSON.stringify(settings.physics));
   return url.href;
 }
@@ -129,6 +131,7 @@ export function settingsFromUrl(query) {
   }
   input.providers = input.sources?.split(",");
   input.emoji = input.emoji !== "0";
+  if (input.merge !== undefined) input.merge = input.merge === "1";
   try { input.physics = JSON.parse(input.physics); } catch { input.physics = null; }
   return normalizeSettings(input);
 }

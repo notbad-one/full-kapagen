@@ -110,6 +110,7 @@ function render() {
   for (const effect of effects) effect.checked = effect.value === settings.effect;
   for (const source of inputs) source.checked = settings.providers.includes(source.value);
   $("#emoji-source").checked = settings.emoji;
+  $("#merge-emotes").checked = settings.merge;
   for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !sourceEnabled(image.dataset.source);
   for (const [key, unit] of [["size", " px"], ["duration", " с"], ["limit", ""]]) {
     const slider = $(`#${key}`);
@@ -205,6 +206,12 @@ $("#emoji-source").addEventListener("change", (event) => {
   save();
   render();
 });
+$("#merge-emotes").addEventListener("change", (event) => {
+  settings.merge = event.currentTarget.checked;
+  if (scene.hidden) clearPreview();
+  save();
+  render();
+});
 for (const key of ["size", "duration", "limit"]) {
   $(`#${key}`).addEventListener("input", (event) => {
     settings[key] = Number(event.currentTarget.value);
@@ -234,7 +241,8 @@ $("#test").addEventListener("click", () => {
   }
   clearPreview();
   $("#preview-mode").textContent = "Тест";
-  const demo = Array.from({ length: Math.min(settings.limit, 16) }, (_, index) => enabled[index % enabled.length]);
+  const demo = Array.from({ length: Math.min(settings.limit, 16) }, (_, index) =>
+    enabled[(settings.merge ? Math.floor(index / 4) : index) % enabled.length]);
   stage.emit(demo, settings, { demo: true });
   const snow = settings.effect === "da" && settings.physics?.snowify;
   const end = performance.now() + settings.duration * 1000 + demo.length * 35;

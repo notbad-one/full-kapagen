@@ -1,7 +1,6 @@
 import { clamp } from "./config.js";
 
 function collide(a, b, merge) {
-  if (a.merging !== b.merging) return;
   const dx = b.x - a.x;
   const overlapX = a.radiusX + b.radiusX - Math.abs(dx);
   if (overlapX <= 0) return;
@@ -9,8 +8,7 @@ function collide(a, b, merge) {
   const overlapY = a.radiusY + b.radiusY - Math.abs(dy);
   if (overlapY <= 0) return;
 
-  if (a.merging) {
-    if (a.age >= a.lifetime || b.age >= b.lifetime) return;
+  if (merge && a.mergeKey && a.mergeKey === b.mergeKey && a.age < a.lifetime && b.age < b.lifetime) {
     merge(a, b);
     return true;
   }

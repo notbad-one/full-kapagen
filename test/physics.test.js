@@ -41,7 +41,7 @@ test("emotes only interact when both rectangles overlap", () => {
 });
 
 test("merged bodies consume each overlapping partner once and can merge again", () => {
-  const first = body({ merging: true, age: 0, lifetime: 4 });
+  const first = body({ mergeKey: "emote", age: 0, lifetime: 4 });
   const second = { ...first, x: 16 };
   const third = { ...first, x: 25 };
   const bodies = [first, second, third];
@@ -55,10 +55,16 @@ test("merged bodies consume each overlapping partner once and can merge again", 
   assert.deepEqual(bodies, [first]);
 });
 
-test("merges skip distant, expired and bouncing emotes", () => {
-  const fresh = body({ merging: true, age: 1, lifetime: 4 });
-  const bodies = [fresh, { ...fresh, x: 30 }, { ...fresh, age: 4 }, body()];
-  const before = structuredClone(bodies);
+test("merges skip distant or expired matches", () => {
+  const fresh = body({ mergeKey: "emote", age: 1, lifetime: 4 });
+  const bodies = [fresh, { ...fresh, x: 30 }, { ...fresh, age: 4 }];
   resolveCollisions(bodies, () => assert.fail("unexpected merge"));
-  assert.deepEqual(bodies, before);
+  assert.equal(bodies.length, 3);
+});
+
+test("different images bounce normally with merging enabled", () => {
+  const left = body({ mergeKey: "left", age: 1, lifetime: 4, vx: 60 });
+  const right = body({ mergeKey: "right", age: 1, lifetime: 4, x: 18, vx: -40 });
+  resolveCollisions([left, right], () => assert.fail("unexpected merge"));
+  assert.deepEqual([left.vx, right.vx], [-40, 60]);
 });
