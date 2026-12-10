@@ -25,7 +25,7 @@ const inputs = [...document.querySelectorAll("input[name=source]")];
 const effects = [...document.querySelectorAll("input[name=effect]")];
 const aggregationFields = document.querySelectorAll('#physics-editor [data-physics$="Aggregation"]');
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 3 });
-const stage = createStage($("#preview-stage"), 1920);
+const stage = createStage($("#preview-stage"), { preview: true });
 const scene = $("#stage-scene");
 const channelField = $("#channel");
 const channelHelp = $("#channel-help");

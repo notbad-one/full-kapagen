@@ -1,4 +1,4 @@
-import { clamp } from "./config.js";
+import { clamp, referenceStage } from "./config.js";
 import { resolveCollisions } from "./physics.js";
 
 const random = (min, max) => min + Math.random() * (max - min);
@@ -10,6 +10,11 @@ const pose = (x, y, angle, scale, opacity, offset, easing) => ({ x, y, angle, sc
 const burstEasing = [0.13, 0.75, 0.32, 1];
 const burstLaunchEasing = [0.15, 0.64, 0.32, 1];
 const cssEasing = (curve) => curve ? `cubic-bezier(${curve.join(",")})` : "linear";
+const growthDuration = 0.18;
+
+function stageScale(width, height) {
+  return Math.min(width / referenceStage.width, height / referenceStage.height);
+}
 
 export function emoteImage(emote) {
   const image = new Image();
@@ -166,7 +171,7 @@ function guidedBody(particle, path, duration, delay, easing) {
   const frame = path[0];
   const { width, height } = particle.dimensions;
   return {
-    ...particle, mergeOnly: true, contactReady: false, age: 0, lifetime: duration + delay,
+    ...particle, mergeOnly: true, age: 0, lifetime: duration + delay,
     guide: { path, duration, easing, start: delay, pose: frame, vx: 0, vy: 0 },
     x: frame.x, y: frame.y, vx: 0, vy: 0, angle: frame.angle, motionScale: frame.scale,
     radiusX: width * frame.scale / 2, radiusY: height * frame.scale / 2,
@@ -200,11 +205,19 @@ function moveGuided(body, delta) {
   body.radiusX = body.dimensions.width * body.scale * next.scale / 2;
   body.radiusY = body.dimensions.height * body.scale * next.scale / 2;
   body.opacity = next.opacity;
-  body.contactReady = next.opacity >= 0.1;
 }
 
 function moveBody(body, delta) {
   body.age += delta;
+  if (body.growth) {
+    const { start, from, to } = body.growth;
+    const progress = clamp((body.age - start) / growthDuration, 0, 1);
+    const scale = to - (to - from) * (1 - progress) ** 3;
+    body.radiusX *= scale / body.scale;
+    body.radiusY *= scale / body.scale;
+    body.scale = scale;
+    if (progress === 1) body.growth = null;
+  }
   if (body.guide) {
     moveGuided(body, delta);
     return;
@@ -238,6 +251,24 @@ function constrainBody(body, width, height) {
   }
 }
 
+function fadeProgress(body) {
+  return clamp(1 - (body.lifetime - body.age) / 0.45, 0, 1);
+}
+
+function visibleInFrame(body, width, height) {
+  const opacity = body.guide ? body.opacity : body.opacity * (1 - fadeProgress(body));
+  return opacity >= 0.1 && body.x >= 0 && body.x < width && body.y >= 0 && body.y < height;
+}
+
+function visualRadii(body) {
+  const scale = body.scale * (body.motionScale ?? 1) / 2;
+  const angle = radians(body.angle);
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const { width, height } = body.dimensions;
+  return { x: (width * cos + height * sin) * scale, y: (width * sin + height * cos) * scale };
+}
+
 function renderBody(body) {
   if (body.guide) {
     body.node.style.transform = point(body.x, body.y, body.angle, body.motionScale);
@@ -245,13 +276,13 @@ function renderBody(body) {
     return;
   }
   const { animation } = body.options;
-  const ending = clamp(1 - (body.lifetime - body.age) / 0.45, 0, 1);
+  const ending = fadeProgress(body);
   const scale = { grow: 1 + ending * 0.6, shrink: 1 - ending, explode: 1 + ending ** 2 * 1.4 }[animation.type] ?? 1;
   body.node.style.transform = point(body.x, body.y, body.angle, scale);
   body.node.style.opacity = body.opacity * (1 - ending);
 }
 
-export function createStage(root, referenceWidth = 0) {
+export function createStage(root, { preview = false } = {}) {
   const active = new Set();
   const bodies = new Map();
   let animationFrame = 0;
@@ -269,9 +300,8 @@ export function createStage(root, referenceWidth = 0) {
     const { width: baseWidth, height: baseHeight } = a.dimensions;
     a.area += b.area;
     const limit = Math.max(1, Math.min(width / baseWidth, height / baseHeight));
-    const scale = Math.max(a.scale, Math.min(limit, Math.sqrt(a.area / (baseWidth * baseHeight))));
-    sizeParticle(a, scale, width);
-    return scale;
+    const to = Math.max(a.scale, Math.min(limit, Math.sqrt(a.area / (baseWidth * baseHeight))));
+    a.growth = { start: a.age, from: a.scale, to };
   }
 
   function combineBodies(a, b, width, height) {
@@ -290,13 +320,29 @@ export function createStage(root, referenceWidth = 0) {
       };
     }
     a.lifetime = Math.max(a.lifetime, remaining);
-    const scale = grow(a, b, width, height);
     const expansion = a.guide ? a.guide.pose.scale / a.motionScale : 1;
-    a.radiusX *= expansion * scale / a.scale;
-    a.radiusY *= expansion * scale / a.scale;
+    a.radiusX *= expansion;
+    a.radiusY *= expansion;
     if (a.guide) a.motionScale = a.guide.pose.scale;
-    a.scale = scale;
+    a.contactReady = false;
+    a.renderedInFrame = false;
+    grow(a, b, width, height);
     remove(b.node);
+  }
+
+  function rememberVisibleSeparation(visible) {
+    for (const group of visible.values()) {
+      for (let first = 0; first < group.length; first++) {
+        const [a, radiusA] = group[first];
+        for (let second = first + 1; second < group.length; second++) {
+          const [b, radiusB] = group[second];
+          if (Math.abs(a.x - b.x) > radiusA.x + radiusB.x || Math.abs(a.y - b.y) > radiusA.y + radiusB.y) {
+            a.seenApart.add(b);
+            b.seenApart.add(a);
+          }
+        }
+      }
+    }
   }
 
   function scheduleDraw() {
@@ -315,17 +361,38 @@ export function createStage(root, referenceWidth = 0) {
       const steps = Math.max(1, Math.ceil(delta * 240));
       const merge = (a, b) => combineBodies(a, b, clientWidth, clientHeight);
       for (let step = 0; step < steps; step++) {
-        for (const body of particles) moveBody(body, delta / steps);
-        resolveCollisions(particles, merge);
+        for (const body of particles) {
+          moveBody(body, delta / steps);
+          if (body.mergeKey) {
+            body.contactReady = body.renderedInFrame === true && visibleInFrame(body, clientWidth, clientHeight);
+          }
+        }
+        resolveCollisions(particles, merge, (a, b) => a.seenApart.has(b) && b.seenApart.has(a));
         for (const body of particles) {
           if (!body.guide) constrainBody(body, clientWidth, clientHeight);
         }
       }
     }
+    const visible = new Map();
     for (const [node, body] of bodies) {
-      if (body.age >= body.lifetime) remove(node);
-      else renderBody(body);
+      if (body.age >= body.lifetime) {
+        remove(node);
+        continue;
+      }
+      if (body.renderedScale !== body.scale) {
+        sizeParticle(body, body.scale, clientWidth);
+        body.renderedScale = body.scale;
+      }
+      renderBody(body);
+      if (!body.mergeKey) continue;
+      const inFrame = visibleInFrame(body, clientWidth, clientHeight);
+      if (!inFrame && body.renderedInFrame) body.seenApart = new WeakSet();
+      body.renderedInFrame = inFrame;
+      if (!inFrame) continue;
+      if (!visible.has(body.mergeKey)) visible.set(body.mergeKey, []);
+      visible.get(body.mergeKey).push([body, visualRadii(body)]);
     }
+    rememberVisibleSeparation(visible);
     animationFrame = bodies.size ? requestAnimationFrame(draw) : 0;
   }
 
@@ -339,13 +406,13 @@ export function createStage(root, referenceWidth = 0) {
     const width = root.clientWidth;
     const height = root.clientHeight;
     if (!width || !height) return;
-    const ratio = referenceWidth ? width / referenceWidth : 1;
+    const ratio = stageScale(width, height);
     const stage = { width, height, ratio };
     const { effect } = settings;
     const physics = effect === "da" ? settings.physics : null;
     const frameSize = physics?.emote.size ?? { width: settings.size, height: settings.size };
     const duration = physics?.animation.duration ?? settings.duration * 1000;
-    const still = referenceWidth && reducedMotion.matches;
+    const still = preview && reducedMotion.matches;
     const images = physics?.emote.customImages;
     const objects = images?.length
       ? emotes.map(({ source }) => ({ source, name: "Изображение", url: images[Math.floor(Math.random() * images.length)] }))
@@ -369,7 +436,10 @@ export function createStage(root, referenceWidth = 0) {
           return;
         }
         const dimensions = emoteDimensions(frame, image.naturalWidth, image.naturalHeight, width);
-        const particle = { node, dimensions, mergeKey, area: dimensions.width * dimensions.height, scale: 1 };
+        const particle = {
+          node, dimensions, mergeKey, area: dimensions.width * dimensions.height, scale: 1, renderedScale: 1,
+          seenApart: mergeKey ? new WeakSet() : null,
+        };
         sizeParticle(particle, 1, width);
         if (physics && !still) {
           const body = physicsBody(particle, physics, duration / 1000, stage);
@@ -411,7 +481,7 @@ export function createStage(root, referenceWidth = 0) {
     const width = root.clientWidth;
     const height = root.clientHeight;
     const node = document.createElement("i");
-    const size = random(3, 10) * (referenceWidth ? width / referenceWidth : 1);
+    const size = random(3, 10) * stageScale(width, height);
     node.className = "snow";
     node.style.width = node.style.height = `${size}px`;
     add(node);

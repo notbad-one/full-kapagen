@@ -1,6 +1,7 @@
 export const providers = ["twitch", "seventv", "bttv", "ffz"];
 export const effects = ["burst", "rain", "float", "da"];
-export const ranges = { size: [10, 240], duration: [0.5, 30], limit: [1, 50] };
+export const referenceStage = { width: 1920, height: 1080 };
+export const ranges = { size: [10, referenceStage.height], duration: [0.5, 30], limit: [1, 50] };
 export const customImageLimit = 4;
 export const customImageLength = 256;
 export const defaults = {
@@ -116,16 +117,38 @@ export function normalizeSettings(input = {}) {
 
 export function overlayUrl(settings, site) {
   const url = new URL("/overlay", site);
-  for (const key of ["channel", "effect", "size", "duration", "limit"]) url.searchParams.set(key, settings[key]);
-  url.searchParams.set("sources", settings.providers.join(","));
-  if (settings.emoji === false) url.searchParams.set("emoji", "0");
-  if (settings.merge) url.searchParams.set("merge", "1");
-  if (settings.effect === "da") url.searchParams.set("physics", JSON.stringify(settings.physics));
+  const config = { channel: settings.channel };
+  const da = settings.effect === "da";
+  for (const key of ["effect", "limit", "emoji", "merge"]) {
+    if (settings[key] !== defaults[key]) config[key] = settings[key];
+  }
+  // DonationAlerts has its own size and duration defaults. Keep the explicit values for that preset.
+  if (da || settings.size !== defaults.size) config.size = settings.size;
+  if (da || settings.duration !== defaults.duration) config.duration = settings.duration;
+  if (!providers.every((provider) => settings.providers.includes(provider))) config.providers = settings.providers;
+  if (da) config.physics = settings.physics;
+  const bytes = new TextEncoder().encode(JSON.stringify(config));
+  const base64url = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  url.searchParams.set("config", base64url);
   return url.href;
+}
+
+function decodeOverlayConfig(encoded) {
+  if (!encoded || !/^[\w-]+$/.test(encoded)) return null;
+  try {
+    const binary = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const config = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return config && typeof config === "object" && !Array.isArray(config) ? config : null;
+  } catch {
+    return null;
+  }
 }
 
 export function settingsFromUrl(query) {
   const input = Object.fromEntries(new URLSearchParams(query));
+  const config = decodeOverlayConfig(input.config);
+  if (config) return normalizeSettings(config);
   for (const key of ["size", "duration", "limit"]) {
     if (input[key]?.trim()) input[key] = Number(input[key]);
   }

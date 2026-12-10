@@ -1,6 +1,6 @@
 import { clamp } from "./config.js";
 
-function collide(a, b, merge) {
+function collide(a, b, merge, canContact) {
   if (a.mergeOnly !== b.mergeOnly) return;
   const canMerge = merge && a.mergeKey && a.mergeKey === b.mergeKey &&
     a.age < a.lifetime && b.age < b.lifetime && a.contactReady !== false && b.contactReady !== false;
@@ -13,7 +13,7 @@ function collide(a, b, merge) {
   if (overlapY <= 0) return;
 
   const separating = dx * (b.vx - a.vx) + dy * (b.vy - a.vy) > 0;
-  if (canMerge && !separating) {
+  if (canMerge && !separating && (!canContact || canContact(a, b))) {
     const share = a.inverseMass / (a.inverseMass + b.inverseMass);
     a.x += (b.x - a.x) * share;
     a.y += (b.y - a.y) * share;
@@ -50,10 +50,10 @@ function collide(a, b, merge) {
   b[tangent] += friction * b.inverseMass;
 }
 
-export function resolveCollisions(bodies, merge) {
+export function resolveCollisions(bodies, merge, canContact) {
   for (let first = 0; first < bodies.length; first++) {
     for (let second = first + 1; second < bodies.length; second++) {
-      if (collide(bodies[first], bodies[second], merge)) bodies.splice(second--, 1);
+      if (collide(bodies[first], bodies[second], merge, canContact)) bodies.splice(second--, 1);
     }
   }
 }
