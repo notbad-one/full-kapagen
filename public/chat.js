@@ -1,4 +1,5 @@
 import { emojiIn } from "./twemoji.js";
+import { applySevenUpdate, sevenEventUrl } from "./seventv.js";
 
 const endpoint = "wss://irc-ws.chat.twitch.tv:443";
 
@@ -102,9 +103,13 @@ export function subscribeToChat(channel, { getSettings, onEmotes, onStatus = () 
   let connected = false;
   let room = "";
   let catalog = new Map();
+  let catalogData = {};
   let pendingMessages = [];
   let catalogLoading = false;
   let catalogRequest;
+  let sevenEvents;
+  let sevenLive = false;
+  let sevenRefreshQueued = false;
 
   function display(message) {
     const settings = getSettings();
@@ -113,29 +118,96 @@ export function subscribeToChat(channel, { getSettings, onEmotes, onStatus = () 
     if (emotes.length) onEmotes(emotes, message.tags.badges ?? "");
   }
 
-  async function loadCatalog(id, refresh = false) {
-    catalogRequest?.abort();
-    clearTimeout(catalogTimer);
+  function watchSevenTV() {
+    if (!room || typeof EventSource === "undefined") return;
+    const url = sevenEventUrl(catalogData.seventv);
+    if (sevenEvents?.url === url) return;
+    sevenEvents?.close();
+    sevenEvents = undefined;
+    sevenLive = false;
+    if (!url) return;
+
+    const stream = new EventSource(url);
+    sevenEvents = stream;
+    stream.addEventListener("hello", () => {
+      if (stream !== sevenEvents || stopped) return;
+      sevenLive = true;
+      loadCatalog(room, true, true);
+    });
+    stream.addEventListener("error", () => {
+      if (stream === sevenEvents) {
+        sevenLive = false;
+        if (stream.readyState === EventSource.CLOSED) sevenEvents = undefined;
+      }
+    });
+    stream.addEventListener("dispatch", ({ data }) => {
+      if (stream !== sevenEvents || stopped) return;
+      let event;
+      try { event = JSON.parse(data); } catch { return; }
+      if (typeof event?.type !== "string") return;
+      if (event.type === "emote_set.update") {
+        const result = applySevenUpdate(catalogData.seventv, event.body);
+        if (result === "updated") {
+          catalogRequest?.updates.push(event.body);
+          catalog = emoteIndex(catalogData);
+        }
+        if (result === "refresh") loadCatalog(room, true, true);
+      } else if (event.type === "emote_set.delete" || event.type.startsWith("user.")) {
+        loadCatalog(room, true, true);
+      }
+    });
+  }
+
+  async function loadCatalog(id, refresh = false, sevenOnly = false) {
+    if (refresh && catalogRequest) {
+      if (sevenOnly) sevenRefreshQueued = true;
+      else catalogTimer = setTimeout(() => loadCatalog(room, true), 1000);
+      return;
+    }
+    catalogRequest?.controller.abort();
+    if (!sevenOnly) clearTimeout(catalogTimer);
     const controller = new AbortController();
-    catalogRequest = controller;
+    const request = { controller, updates: [] };
+    catalogRequest = request;
     if (!refresh) catalogLoading = true;
-    const query = id ? `?room=${id}` : "";
+    const query = new URLSearchParams();
+    if (id) query.set("room", id);
+    if (sevenOnly) query.set("refresh", "seventv");
+    const search = query.toString();
     try {
-      const response = await fetch(`/api/emotes${query}`, { signal: controller.signal });
+      const response = await fetch(`/api/emotes${search ? "?" + search : ""}`, { signal: controller.signal });
       if (!response.ok) throw new Error("Cannot load catalogs");
       const payload = await response.json();
       if (controller.signal.aborted) return;
-      catalog = emoteIndex(payload);
-      onCatalog(payload);
+      if (payload.seventv) {
+        for (const scope of ["global", "channel"]) {
+          const current = catalogData.seventv?.[scope];
+          const next = payload.seventv[scope];
+          if (!current || !next) continue;
+          if (!next.ok || (!sevenOnly && sevenLive && current.ok && current.setId === next.setId)) {
+            payload.seventv[scope] = { ...current, ok: next.ok };
+          }
+        }
+        for (const change of request.updates) applySevenUpdate(payload.seventv, change);
+      }
+      catalogData = sevenOnly ? { ...catalogData, ...payload } : payload;
+      catalog = emoteIndex(catalogData);
+      onCatalog(catalogData);
+      watchSevenTV();
     } catch {
-      if (!controller.signal.aborted) onCatalog(null);
+      if (!controller.signal.aborted && !sevenOnly) onCatalog(null);
     } finally {
       if (!controller.signal.aborted) {
+        catalogRequest = undefined;
         catalogLoading = false;
         const messages = pendingMessages;
         pendingMessages = [];
         messages.forEach(display);
-        catalogTimer = setTimeout(() => loadCatalog(room, true), 5 * 60 * 1000);
+        if (!sevenOnly) catalogTimer = setTimeout(() => loadCatalog(room, true), 5 * 60 * 1000);
+        if (sevenRefreshQueued) {
+          sevenRefreshQueued = false;
+          loadCatalog(room, true, true);
+        }
       }
     }
   }
@@ -168,6 +240,11 @@ export function subscribeToChat(channel, { getSettings, onEmotes, onStatus = () 
         if (command === "ROOMSTATE" && target === `#${channel}` && /^\d{1,20}$/.test(tags["room-id"] ?? "")) {
           const nextRoom = tags["room-id"];
           if (nextRoom !== room) {
+            sevenEvents?.close();
+            sevenEvents = undefined;
+            sevenLive = false;
+            sevenRefreshQueued = false;
+            if (catalogData.seventv) catalogData.seventv.channel = null;
             room = nextRoom;
             loadCatalog(room);
           }
@@ -200,7 +277,8 @@ export function subscribeToChat(channel, { getSettings, onEmotes, onStatus = () 
   connect();
   return () => {
     stopped = true;
-    catalogRequest?.abort();
+    catalogRequest?.controller.abort();
+    sevenEvents?.close();
     clearTimeout(catalogTimer);
     clearTimeout(retryTimer);
     clearTimeout(handshakeTimer);

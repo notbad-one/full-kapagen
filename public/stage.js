@@ -6,6 +6,10 @@ const sample = ({ base, deviation }) => random(base - deviation, base + deviatio
 const radians = (degrees) => degrees * Math.PI / 180;
 const point = (x, y, angle = 0, scale = 1) =>
   `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) rotate(${angle}deg) scale(${scale})`;
+const pose = (x, y, angle, scale, opacity, offset, easing) => ({ x, y, angle, scale, opacity, offset, easing });
+const burstEasing = [0.13, 0.75, 0.32, 1];
+const burstLaunchEasing = [0.15, 0.64, 0.32, 1];
+const cssEasing = (curve) => curve ? `cubic-bezier(${curve.join(",")})` : "linear";
 
 export function emoteImage(emote) {
   const image = new Image();
@@ -32,33 +36,72 @@ export function emoteDimensions(frame, imageWidth, imageHeight, stageWidth) {
   return { width, height: frame.height * width / desiredWidth, maxWidth };
 }
 
-function keyframes(effect, width, height, index) {
+function motionPath(effect, width, height, index) {
   const x = random(width * 0.1, width * 0.9);
   const swing = random(-width * 0.09, width * 0.09);
   const rotation = random(-45, 45);
   if (effect === "rain") {
     return [
-      { transform: point(x, -70, rotation), opacity: 0 },
-      { transform: point(x + swing / 3, height * 0.2, 0), opacity: 1, offset: 0.25 },
-      { transform: point(x + swing, height + 70, -rotation), opacity: 0.9 },
+      pose(x, -70, rotation, 1, 0, 0),
+      pose(x + swing / 3, height * 0.2, 0, 1, 1, 0.25),
+      pose(x + swing, height + 70, -rotation, 1, 0.9, 1),
     ];
   }
   if (effect === "float") {
     return [
-      { transform: point(x, height + 70, rotation / 2, 0.8), opacity: 0 },
-      { transform: point(x + swing, height * 0.66), opacity: 1, offset: 0.28 },
-      { transform: point(x - swing / 2, height * 0.25, -rotation / 2), opacity: 1, offset: 0.68 },
-      { transform: point(x, -45, rotation / 2, 0.75), opacity: 0 },
+      pose(x, height + 70, rotation / 2, 0.8, 0, 0),
+      pose(x + swing, height * 0.66, 0, 1, 1, 0.28),
+      pose(x - swing / 2, height * 0.25, -rotation / 2, 1, 1, 0.68),
+      pose(x, -45, rotation / 2, 0.75, 0, 1),
     ];
   }
   const direction = index % 2 ? 1 : -1;
   return [
-    { transform: point(width * 0.5, height * 0.61, 0, 0.15), opacity: 0 },
-    { transform: point(x, random(height * 0.16, height * 0.69), rotation, 1.06), opacity: 1,
-      easing: "cubic-bezier(.15,.64,.32,1)", offset: 0.28 },
-    { transform: point(x + swing / 2, height * 0.66, rotation + direction * 13), opacity: 1, offset: 0.65 },
-    { transform: point(x + swing, height * 0.97, rotation + direction * 28, 0.72), opacity: 0 },
+    pose(width * 0.5, height * 0.61, 0, 0.15, 0, 0, burstLaunchEasing),
+    pose(x, random(height * 0.16, height * 0.69), rotation, 1.06, 1, 0.28),
+    pose(x + swing / 2, height * 0.66, rotation + direction * 13, 1, 1, 0.65),
+    pose(x + swing, height * 0.97, rotation + direction * 28, 0.72, 0, 1),
   ];
+}
+
+function animationFrames(path) {
+  return path.map(({ x, y, angle, scale, opacity, offset, easing }) => ({
+    transform: point(x, y, angle, scale), opacity, offset, easing: cssEasing(easing),
+  }));
+}
+
+function bezier(t, first, second) {
+  const remaining = 1 - t;
+  return t * (3 * remaining * (remaining * first + t * second) + t * t);
+}
+
+function ease(progress, curve) {
+  if (!curve || progress <= 0 || progress >= 1) return progress;
+  const [x1, y1, x2, y2] = curve;
+  // Find the parameter for the CSS curve's horizontal coordinate.
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 16; step++) {
+    const mid = (low + high) / 2;
+    if (bezier(mid, x1, x2) < progress) low = mid;
+    else high = mid;
+  }
+  return bezier((low + high) / 2, y1, y2);
+}
+
+function samplePath({ path, duration, easing }, elapsed) {
+  const progress = ease(clamp(elapsed / duration, 0, 1), easing);
+  const next = path.findIndex((frame, index) => index > 0 && frame.offset >= progress);
+  const from = path[next - 1];
+  const to = path[next];
+  const mix = ease((progress - from.offset) / (to.offset - from.offset), from.easing);
+  return {
+    x: from.x + (to.x - from.x) * mix,
+    y: from.y + (to.y - from.y) * mix,
+    angle: from.angle + (to.angle - from.angle) * mix,
+    scale: from.scale + (to.scale - from.scale) * mix,
+    opacity: from.opacity + (to.opacity - from.opacity) * mix,
+  };
 }
 
 function roleSize(badges) {
@@ -119,19 +162,54 @@ function sizeParticle({ node, dimensions }, scale, stageWidth) {
   node.style.setProperty("--emote-max-width", `${Math.min(dimensions.maxWidth * scale, stageWidth)}px`);
 }
 
-function visibleBox(node, bounds) {
-  if (Number(getComputedStyle(node).opacity) < 0.1) return null;
-  const rect = node.firstElementChild.getBoundingClientRect();
-  const left = Math.max(bounds.left, rect.left);
-  const right = Math.min(bounds.right, rect.right);
-  const top = Math.max(bounds.top, rect.top);
-  const bottom = Math.min(bounds.bottom, rect.bottom);
-  return left < right && top < bottom ? { left, right, top, bottom } : null;
+function guidedBody(particle, path, duration, delay, easing) {
+  const frame = path[0];
+  const { width, height } = particle.dimensions;
+  return {
+    ...particle, mergeOnly: true, contactReady: false, age: 0, lifetime: duration + delay,
+    guide: { path, duration, easing, start: delay, pose: frame, vx: 0, vy: 0 },
+    x: frame.x, y: frame.y, vx: 0, vy: 0, angle: frame.angle, motionScale: frame.scale,
+    radiusX: width * frame.scale / 2, radiusY: height * frame.scale / 2,
+    inverseMass: 1 / particle.area, opacity: frame.opacity,
+  };
+}
+
+function moveGuided(body, delta) {
+  const { guide } = body;
+  const next = samplePath(guide, body.age - guide.start);
+  guide.vx = (next.x - guide.pose.x) / delta;
+  guide.vy = (next.y - guide.pose.y) / delta;
+  guide.pose = next;
+
+  let { x, y } = next;
+  if (guide.impact) {
+    const { age, x: offsetX, y: offsetY, vx, vy } = guide.impact;
+    const elapsed = body.age - age;
+    const damping = 5;
+    const decay = Math.exp(-damping * elapsed);
+    // Continue from the impact position and velocity, then ease back towards the preset's path.
+    x += (offsetX + (vx + damping * offsetX) * elapsed) * decay;
+    y += (offsetY + (vy + damping * offsetY) * elapsed) * decay;
+  }
+  body.vx = (x - body.x) / delta;
+  body.vy = (y - body.y) / delta;
+  body.x = x;
+  body.y = y;
+  body.angle = next.angle;
+  body.motionScale = next.scale;
+  body.radiusX = body.dimensions.width * body.scale * next.scale / 2;
+  body.radiusY = body.dimensions.height * body.scale * next.scale / 2;
+  body.opacity = next.opacity;
+  body.contactReady = next.opacity >= 0.1;
 }
 
 function moveBody(body, delta) {
-  const { gravity } = body.options;
   body.age += delta;
+  if (body.guide) {
+    moveGuided(body, delta);
+    return;
+  }
+  const { gravity } = body.options;
   const gx = gravity.x === "sin" ? Math.sin(body.age * 3) : gravity.x;
   const drag = Math.pow(1 - body.air, delta * 60);
   body.vx = (body.vx + gx * 1000 * delta * body.ratio) * drag;
@@ -161,6 +239,11 @@ function constrainBody(body, width, height) {
 }
 
 function renderBody(body) {
+  if (body.guide) {
+    body.node.style.transform = point(body.x, body.y, body.angle, body.motionScale);
+    body.node.style.opacity = body.opacity;
+    return;
+  }
   const { animation } = body.options;
   const ending = clamp(1 - (body.lifetime - body.age) / 0.45, 0, 1);
   const scale = { grow: 1 + ending * 0.6, shrink: 1 - ending, explode: 1 + ending ** 2 * 1.4 }[animation.type] ?? 1;
@@ -171,7 +254,6 @@ function renderBody(body) {
 export function createStage(root, referenceWidth = 0) {
   const active = new Set();
   const bodies = new Map();
-  const animated = new Map();
   let animationFrame = 0;
   let previous = 0;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -180,7 +262,6 @@ export function createStage(root, referenceWidth = 0) {
     node.getAnimations().forEach((animation) => animation.cancel());
     active.delete(node);
     bodies.delete(node);
-    animated.delete(node);
     node.remove();
   }
 
@@ -194,56 +275,28 @@ export function createStage(root, referenceWidth = 0) {
   }
 
   function combineBodies(a, b, width, height) {
-    const share = a.inverseMass / (a.inverseMass + b.inverseMass);
-    a.x += (b.x - a.x) * share;
-    a.y += (b.y - a.y) * share;
-    a.vx += (b.vx - a.vx) * share;
-    a.vy += (b.vy - a.vy) * share;
-    a.inverseMass *= 1 - share;
-    a.lifetime = Math.max(a.lifetime, a.age + b.lifetime - b.age);
+    const remaining = a.age + b.lifetime - b.age;
+    if (a.guide) {
+      if (remaining > a.lifetime) {
+        a.guide = b.guide;
+        a.guide.start += a.age - b.age;
+      }
+      const { guide } = a;
+      a.angle = guide.pose.angle;
+      a.opacity = guide.pose.opacity;
+      guide.impact = {
+        age: a.age, x: a.x - guide.pose.x, y: a.y - guide.pose.y,
+        vx: a.vx - guide.vx, vy: a.vy - guide.vy,
+      };
+    }
+    a.lifetime = Math.max(a.lifetime, remaining);
     const scale = grow(a, b, width, height);
-    a.radiusX *= scale / a.scale;
-    a.radiusY *= scale / a.scale;
+    const expansion = a.guide ? a.guide.pose.scale / a.motionScale : 1;
+    a.radiusX *= expansion * scale / a.scale;
+    a.radiusY *= expansion * scale / a.scale;
+    if (a.guide) a.motionScale = a.guide.pose.scale;
     a.scale = scale;
     remove(b.node);
-  }
-
-  function mergeAnimated(width, height) {
-    if (animated.size < 2) return;
-    const groups = new Map();
-    for (const particle of animated.values()) {
-      if (!groups.has(particle.mergeKey)) groups.set(particle.mergeKey, []);
-      groups.get(particle.mergeKey).push(particle);
-    }
-
-    const bounds = root.getBoundingClientRect();
-    const visibleGroups = [];
-    for (const group of groups.values()) {
-      if (group.length < 2) continue;
-      const visible = [];
-      for (const particle of group) {
-        const box = visibleBox(particle.node, bounds);
-        if (!box) continue;
-        const timing = particle.animation.effect.getComputedTiming();
-        const remaining = timing.endTime - timing.localTime;
-        if (remaining > 0) visible.push({ particle, box, remaining });
-      }
-      // Keep playing the trajectory of the emote with the most time left.
-      visibleGroups.push(visible.sort((a, b) => b.remaining - a.remaining));
-    }
-
-    for (const group of visibleGroups) {
-      for (let first = 0; first < group.length; first++) {
-        const { particle: a, box: from } = group[first];
-        for (let second = first + 1; second < group.length; second++) {
-          const { particle: b, box: to } = group[second];
-          if (from.right <= to.left || to.right <= from.left || from.bottom <= to.top || to.bottom <= from.top) continue;
-          a.scale = grow(a, b, width, height);
-          remove(b.node);
-          group.splice(second--, 1);
-        }
-      }
-    }
   }
 
   function scheduleDraw() {
@@ -258,21 +311,22 @@ export function createStage(root, referenceWidth = 0) {
     previous = now;
     const { clientWidth, clientHeight } = root;
     const particles = [...bodies.values()];
-    if (particles.length) {
+    if (particles.length && delta > 0) {
       const steps = Math.max(1, Math.ceil(delta * 240));
       const merge = (a, b) => combineBodies(a, b, clientWidth, clientHeight);
       for (let step = 0; step < steps; step++) {
         for (const body of particles) moveBody(body, delta / steps);
         resolveCollisions(particles, merge);
-        for (const body of particles) constrainBody(body, clientWidth, clientHeight);
+        for (const body of particles) {
+          if (!body.guide) constrainBody(body, clientWidth, clientHeight);
+        }
       }
     }
-    mergeAnimated(clientWidth, clientHeight);
     for (const [node, body] of bodies) {
       if (body.age >= body.lifetime) remove(node);
       else renderBody(body);
     }
-    animationFrame = bodies.size || animated.size ? requestAnimationFrame(draw) : 0;
+    animationFrame = bodies.size ? requestAnimationFrame(draw) : 0;
   }
 
   function add(node) {
@@ -296,14 +350,13 @@ export function createStage(root, referenceWidth = 0) {
     const objects = images?.length
       ? emotes.map(({ source }) => ({ source, name: "Изображение", url: images[Math.floor(Math.random() * images.length)] }))
       : emotes;
-    const grouped = physics?.emote.withAggregation || physics?.emote.withExternalAggregation;
+    const grouped = !settings.merge && (physics?.emote.withAggregation || physics?.emote.withExternalAggregation);
     const selected = (grouped ? aggregate(objects, physics.emote) : objects).slice(0, settings.limit);
-    const demoMotion = demo && settings.merge && (!physics || still) ? new Map() : null;
     selected.forEach((emote, index) => {
       const multiplier = physics?.emote.withRoleConsideration ? roleSize(badges) : (emote.count > 1 ? 1 + Math.log2(emote.count) * 0.3 : 1);
       const frame = { width: frameSize.width * ratio * multiplier, height: frameSize.height * ratio * multiplier };
       const node = emoteNode(emote);
-      const mergeKey = settings.merge ? JSON.stringify(
+      const mergeKey = settings.merge && !still ? JSON.stringify(
         [emote.url, ...(emote.layers ?? []).slice(0, 4).map((layer) => layer.url)],
       ) : "";
       const image = node.firstElementChild;
@@ -327,20 +380,23 @@ export function createStage(root, referenceWidth = 0) {
           return;
         }
 
+        const delay = still ? 0 : index * (demo ? 35 : 16);
+        const easing = effect === "burst" ? burstEasing : undefined;
+        const path = still ? null : motionPath(effect, width, height, index);
+        if (mergeKey) {
+          const body = guidedBody(particle, path, duration / 1000, delay / 1000, easing);
+          renderBody(body);
+          bodies.set(node, body);
+          scheduleDraw();
+          return;
+        }
+
         const spot = point(random(width * 0.15, width * 0.85), random(height * 0.2, height * 0.8));
-        const motion = demoMotion?.get(mergeKey) ?? (still
-          ? [{ transform: spot, opacity: 1 }, { transform: spot, opacity: 0 }]
-          : keyframes(effect, width, height, index));
-        demoMotion?.set(mergeKey, motion);
+        const motion = path ? animationFrames(path) : [{ transform: spot, opacity: 1 }, { transform: spot, opacity: 0 }];
         const animation = node.animate(motion, {
-          duration, delay: still ? 0 : index * (demo ? 35 : 16), fill: "both",
-          easing: effect === "burst" ? "cubic-bezier(.13,.75,.32,1)" : "linear",
+          duration, delay, fill: "both", easing: cssEasing(easing),
         });
         animation.onfinish = () => remove(node);
-        if (mergeKey) {
-          animated.set(node, { ...particle, animation });
-          scheduleDraw();
-        }
       }
 
       if (image.complete) startEmote();
@@ -359,7 +415,7 @@ export function createStage(root, referenceWidth = 0) {
     node.className = "snow";
     node.style.width = node.style.height = `${size}px`;
     add(node);
-    const animation = node.animate(keyframes("rain", width, height, 0), {
+    const animation = node.animate(animationFrames(motionPath("rain", width, height, 0)), {
       duration: random(5000, 8500) / (0.65 + intensity * 0.35), fill: "both",
     });
     animation.onfinish = () => remove(node);

@@ -1,6 +1,10 @@
 import { clamp } from "./config.js";
 
 function collide(a, b, merge) {
+  if (a.mergeOnly !== b.mergeOnly) return;
+  const canMerge = merge && a.mergeKey && a.mergeKey === b.mergeKey &&
+    a.age < a.lifetime && b.age < b.lifetime && a.contactReady !== false && b.contactReady !== false;
+  if (a.mergeOnly && !canMerge) return;
   const dx = b.x - a.x;
   const overlapX = a.radiusX + b.radiusX - Math.abs(dx);
   if (overlapX <= 0) return;
@@ -8,10 +12,18 @@ function collide(a, b, merge) {
   const overlapY = a.radiusY + b.radiusY - Math.abs(dy);
   if (overlapY <= 0) return;
 
-  if (merge && a.mergeKey && a.mergeKey === b.mergeKey && a.age < a.lifetime && b.age < b.lifetime) {
+  const separating = dx * (b.vx - a.vx) + dy * (b.vy - a.vy) > 0;
+  if (canMerge && !separating) {
+    const share = a.inverseMass / (a.inverseMass + b.inverseMass);
+    a.x += (b.x - a.x) * share;
+    a.y += (b.y - a.y) * share;
+    a.vx += (b.vx - a.vx) * share;
+    a.vy += (b.vy - a.vy) * share;
+    a.inverseMass *= 1 - share;
     merge(a, b);
     return true;
   }
+  if (a.mergeOnly) return;
 
   const horizontal = overlapX < overlapY;
   const position = horizontal ? "x" : "y";

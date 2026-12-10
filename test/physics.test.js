@@ -68,3 +68,25 @@ test("different images bounce normally with merging enabled", () => {
   resolveCollisions([left, right], () => assert.fail("unexpected merge"));
   assert.deepEqual([left.vx, right.vx], [-40, 60]);
 });
+
+test("guided emotes merge at their center of mass with conserved momentum", () => {
+  const left = body({ mergeOnly: true, mergeKey: "match", age: 1, lifetime: 4, vx: 50, vy: 4 });
+  const right = { ...left, x: 18, vx: -10, vy: 0, inverseMass: 1 / 3 };
+  const bodies = [left, right];
+  resolveCollisions(bodies, () => {
+    assert.deepEqual([left.x, left.vx, left.vy, left.inverseMass], [13.5, 5, 1, 0.25]);
+  });
+  assert.deepEqual(bodies, [left]);
+});
+
+test("guided emotes do not merge when hidden or already moving apart", () => {
+  const left = body({ mergeOnly: true, mergeKey: "match", age: 1, lifetime: 4, vx: -40 });
+  const right = { ...left, x: 18, vx: 40 };
+  const overlap = [left, right];
+  const unexpectedMerge = () => assert.fail("unexpected merge");
+  resolveCollisions(overlap, unexpectedMerge);
+  right.vx = -60;
+  right.contactReady = false;
+  resolveCollisions(overlap, unexpectedMerge);
+  assert.deepEqual(overlap, [left, right]);
+});

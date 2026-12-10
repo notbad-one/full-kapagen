@@ -9,7 +9,7 @@ const types = {
 };
 const assets = new Set([
   "index.html", "overlay.html", "styles.css", "config.js", "app.js", "overlay.js",
-  "chat.js", "stage.js", "demo.js", "physics.js", "physics-editor.js", "twemoji.js", "golos-cyrillic.woff2", "golos-latin.woff2",
+  "chat.js", "stage.js", "demo.js", "physics.js", "physics-editor.js", "seventv.js", "twemoji.js", "golos-cyrillic.woff2", "golos-latin.woff2",
 ]);
 
 function json(response, status, value) {
@@ -45,7 +45,7 @@ const server = createServer(async (request, response) => {
     if (pathname === "/api/emotes") {
       const room = searchParams.get("room") ?? "";
       if (room && !/^\d{1,20}$/.test(room)) return json(response, 400, { error: "Неверный ID канала." });
-      return json(response, 200, await emoteCatalog(room));
+      return json(response, 200, await emoteCatalog(room, { sevenOnly: searchParams.get("refresh") === "seventv" }));
     }
     if (pathname === "/favicon.ico") {
       response.writeHead(204).end();
@@ -57,7 +57,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       "Content-Type": types[filename.split(".").at(-1)],
       "Cache-Control": "no-cache",
-      "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://irc-ws.chat.twitch.tv; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://irc-ws.chat.twitch.tv https://events.7tv.io; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
     });
     response.end(contents);
   } catch (error) {

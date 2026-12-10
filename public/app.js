@@ -23,6 +23,7 @@ const sparks = [
 ];
 const inputs = [...document.querySelectorAll("input[name=source]")];
 const effects = [...document.querySelectorAll("input[name=effect]")];
+const aggregationFields = document.querySelectorAll('#physics-editor [data-physics$="Aggregation"]');
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 3 });
 const stage = createStage($("#preview-stage"), 1920);
 const scene = $("#stage-scene");
@@ -107,6 +108,7 @@ function render() {
   const isPhysics = settings.effect === "da";
   $("#basic-appearance").hidden = isPhysics;
   renderPhysics(isPhysics ? settings.physics : null);
+  for (const field of aggregationFields) field.disabled = settings.merge;
   for (const effect of effects) effect.checked = effect.value === settings.effect;
   for (const source of inputs) source.checked = settings.providers.includes(source.value);
   $("#emoji-source").checked = settings.emoji;

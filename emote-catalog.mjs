@@ -1,14 +1,12 @@
+import { sevenEmote } from "./public/seventv.js";
+
 const cache = new Map();
 const ttl = 5 * 60 * 1000;
 
-const seven = (items) => items.map(({ id, name, data, flags }) => {
-  const files = data?.host?.files ?? [];
-  const webp = files.filter((file) => file.format === "WEBP");
-  const file = webp.find((file) => file.name === "3x.webp") ?? webp.at(-1);
-  return {
-    name, id, overlay: Boolean(flags & 1 || data?.flags & 256), source: "seventv",
-    url: `https://cdn.7tv.app/emote/${id}/${file?.name ?? "3x.webp"}`,
-  };
+const seven = (set, userId) => ({
+  items: (set?.emotes ?? []).map((item) => sevenEmote(item)).filter(Boolean),
+  setId: set?.id,
+  userId,
 });
 
 const better = (items) => items.map(({ id, code, modifier }) => ({
@@ -30,8 +28,8 @@ const setEmotes = (payload, ids) => ids.flatMap((id) => payload.sets?.[id]?.emot
 
 const sources = {
   seventv: {
-    global: ["https://api.7tv.app/v3/emote-sets/global", (data) => seven(data.emotes ?? [])],
-    room: ["https://api.7tv.app/v3/users/twitch/", (data) => seven(data.emote_set?.emotes ?? [])],
+    global: ["https://api.7tv.app/v3/emote-sets/global", (data) => seven(data)],
+    room: ["https://api.7tv.app/v3/users/twitch/", (data) => seven(data.emote_set ?? { id: data.emote_set_id }, data.user?.id)],
   },
   bttv: {
     global: ["https://api.betterttv.net/3/cached/emotes/global", better],
@@ -44,21 +42,23 @@ const sources = {
   },
 };
 
-function cachedEmotes(url, convert, channel) {
+function cachedEmotes(url, convert, channel, refresh) {
   const entry = cache.get(url);
   if (entry?.pending) return entry.pending;
-  if (entry?.expires > Date.now()) return Promise.resolve(entry.value);
+  if (entry?.expires > Date.now() && (!refresh || Date.now() - entry.loaded < 1000)) return Promise.resolve(entry.value);
   const pending = (async () => {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const response = await fetch(url, { signal: AbortSignal.timeout(6000), cache: refresh ? "no-cache" : "default" });
       if (!response.ok && !(channel && response.status === 404)) throw new Error("Provider unavailable");
-      const items = response.ok ? convert(await response.json()) : [];
-      const value = { ok: true, items };
-      cache.set(url, { value, expires: Date.now() + ttl });
+      const converted = response.ok ? convert(await response.json()) : [];
+      const value = { ok: true, ...(Array.isArray(converted) ? { items: converted } : converted) };
+      const loaded = Date.now();
+      cache.set(url, { value, loaded, expires: loaded + ttl });
       return value;
     } catch {
-      const value = { ok: false, items: entry?.value.items ?? [] };
-      cache.set(url, { value, expires: Date.now() + 20000 });
+      const loaded = Date.now();
+      const value = { items: [], ...entry?.value, ok: false };
+      cache.set(url, { value, loaded, expires: loaded + 20000 });
       return value;
     }
   })();
@@ -70,11 +70,12 @@ function cachedEmotes(url, convert, channel) {
   return pending;
 }
 
-export async function emoteCatalog(room) {
-  const entries = await Promise.all(Object.entries(sources).map(async ([provider, source]) => {
+export async function emoteCatalog(room, { sevenOnly = false } = {}) {
+  const requested = sevenOnly ? [["seventv", sources.seventv]] : Object.entries(sources);
+  const entries = await Promise.all(requested.map(async ([provider, source]) => {
     const [global, channel] = await Promise.all([
-      cachedEmotes(...source.global, false),
-      room && cachedEmotes(source.room[0] + room, source.room[1], true),
+      cachedEmotes(...source.global, false, sevenOnly),
+      room && cachedEmotes(source.room[0] + room, source.room[1], true, sevenOnly),
     ]);
     return [provider, { global, channel: channel || null }];
   }));
