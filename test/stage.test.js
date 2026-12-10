@@ -8,13 +8,19 @@ const frame = { width: 96, height: 96 };
 test("the OBS link preserves the merge checkbox for every effect", () => {
   for (const effect of effects) {
     for (const merge of [false, true]) {
-      const settings = normalizeSettings({ ...defaults, effect, merge, channel: "example", size: 72, duration: 6 });
+      const settings = normalizeSettings({ ...defaults, effect, merge, channel: "example", size: 72, duration: 6, mergeMaxSize: 480 });
       const url = new URL(overlayUrl(settings, "https://example.com"));
       assert.deepEqual([...url.searchParams.keys()], ["config"]);
       assert.match(url.searchParams.get("config"), /^[A-Za-z0-9_-]+$/);
       assert.deepEqual(settingsFromUrl(url.search), settings);
     }
   }
+});
+
+test("the merge size limit is optional and constrained to the reference frame size", () => {
+  assert.equal(settingsFromUrl("?merge=1").mergeMaxSize, null);
+  assert.equal(settingsFromUrl("?merge=1&mergeMaxSize=440").mergeMaxSize, 440);
+  assert.equal(normalizeSettings({ mergeMaxSize: 2500 }).mergeMaxSize, 1920);
 });
 
 test("legacy DonationAlerts links keep their settings when converted to Base64URL", () => {
@@ -129,6 +135,14 @@ test("OBS-sized stages keep initial overlaps separate and animate growth after a
     const { y } = position(node);
     return y >= 0 && y < root.clientHeight && node.style.opacity >= 0.1;
   };
+  const physics = {
+    emote: {
+      size: { width: 96, height: 96, frameless: false },
+      position: { x: { base: 0, deviation: 0.25 }, y: { base: 0, deviation: 0 } },
+      angle: { base: 0, deviation: 0 }, frictionAir: { base: 0, deviation: 0 },
+    },
+    gravity: { x: 0, y: 0 }, force: { angle: 0, module: 0.04, angularDeviation: 0 },
+  };
   for (const [width, height] of [[800, 600], [2000, 900]]) {
     root.clientWidth = width;
     root.clientHeight = height;
@@ -148,15 +162,7 @@ test("OBS-sized stages keep initial overlaps separate and animate growth after a
         : effect === "da" ? [0.5, 0.25, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.75, 0.8]
         : [0.375, 1, 0.5, 0.625, 0, 0.5];
       stage.emit([emote, emote], normalizeSettings({
-        effect, merge: true, size: 96, duration: 4,
-        physics: {
-          emote: {
-            size: { width: 96, height: 96, frameless: false },
-            position: { x: { base: 0, deviation: 0.25 }, y: { base: 0, deviation: 0 } },
-            angle: { base: 0, deviation: 0 }, frictionAir: { base: 0, deviation: 0 },
-          },
-          gravity: { x: 0, y: 0 }, force: { angle: 0, module: 0.04, angularDeviation: 0 },
-        },
+        effect, merge: true, size: 96, duration: 4, physics,
       }));
       now = performance.now();
       let seenApart = false;
@@ -175,5 +181,28 @@ test("OBS-sized stages keep initial overlaps separate and animate growth after a
       assert(Math.abs(readSize() - initialSize * Math.sqrt(2)) < 1e-8, effect);
       stage.clear();
     }
+  }
+
+  root.clientWidth = 800;
+  root.clientHeight = 600;
+  for (const [mergeMaxSize, sizes] of [[null, [40 * Math.sqrt(3)]], [100, [40, 100 * (800 / 1920)]], [90, [40, 40, 40]]]) {
+    samples = [0.5, 0.25, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
+      0.5, 0.75, 0.8, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.99];
+    stage.emit([emote, emote, emote], normalizeSettings({
+      effect: "da", merge: true, mergeMaxSize, size: 96, duration: 4,
+      physics: { ...physics, animation: { type: "grow" } },
+    }));
+    let now = performance.now();
+    for (let frame = 0; frame < 250; frame++) draw(now += 8);
+    const actual = root.children.map(({ style }) => parseFloat(style.width)).sort((a, b) => a - b);
+    assert.equal(actual.length, sizes.length, `size limit ${mergeMaxSize}`);
+    actual.forEach((value, index) => assert(Math.abs(value - sizes[index]) < 1e-8, `size limit ${mergeMaxSize}`));
+    if (mergeMaxSize === 100) {
+      const merged = root.children.find(({ style }) => parseFloat(style.width) > 40);
+      for (let frame = 0; frame < 220; frame++) draw(now += 8);
+      assert(merged.style.opacity < 1);
+      assert.match(merged.style.transform, /scale\(1\)$/);
+    }
+    stage.clear();
   }
 });

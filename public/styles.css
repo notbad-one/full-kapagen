@@ -188,6 +188,11 @@ input[aria-invalid=true] { border-color: var(--error) !important; }
 .effect-option:has(:checked) { color: #d9ff92; border-color: #8db351; background: #303c25; }
 .wide-effect { grid-column: 1 / -1; flex-direction: row; min-height: 37px; }
 .settings-check { margin-top: 12px; }
+.merge-size-setting {
+  display: grid; grid-template-columns: minmax(0, 1fr) 106px; align-items: center; gap: 8px;
+  margin: 8px 0 0 22px; color: #e2e8e7; font-size: .81rem;
+}
+.merge-size-setting input { min-width: 0; height: 36px; }
 
 .sliders { display: grid; gap: 15px; margin-top: 20px; }
 #basic-appearance:not([hidden]) ~ .sliders { margin-top: 15px; }

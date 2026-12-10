@@ -1,4 +1,4 @@
-import { channelLogin, defaults, normalizePhysics, normalizeSettings, overlayUrl } from "./config.js";
+import { channelLogin, clamp, defaults, normalizePhysics, normalizeSettings, overlayUrl, ranges } from "./config.js";
 import { subscribeToChat } from "./chat.js";
 import { createStage, emoteImage } from "./stage.js";
 import { demoEmotes } from "./demo.js";
@@ -24,6 +24,7 @@ const sparks = [
 const inputs = [...document.querySelectorAll("input[name=source]")];
 const effects = [...document.querySelectorAll("input[name=effect]")];
 const aggregationFields = document.querySelectorAll('#physics-editor [data-physics$="Aggregation"]');
+const mergeMaxSize = $("#merge-max-size");
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 3 });
 const stage = createStage($("#preview-stage"), { preview: true });
 const scene = $("#stage-scene");
@@ -113,6 +114,8 @@ function render() {
   for (const source of inputs) source.checked = settings.providers.includes(source.value);
   $("#emoji-source").checked = settings.emoji;
   $("#merge-emotes").checked = settings.merge;
+  $("#merge-size-setting").hidden = !settings.merge;
+  mergeMaxSize.value = settings.mergeMaxSize ?? "";
   for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !sourceEnabled(image.dataset.source);
   for (const [key, unit] of [["size", " px"], ["duration", " с"], ["limit", ""]]) {
     const slider = $(`#${key}`);
@@ -210,6 +213,13 @@ $("#emoji-source").addEventListener("change", (event) => {
 });
 $("#merge-emotes").addEventListener("change", (event) => {
   settings.merge = event.currentTarget.checked;
+  if (scene.hidden) clearPreview();
+  save();
+  render();
+});
+mergeMaxSize.addEventListener("change", () => {
+  const size = mergeMaxSize.valueAsNumber;
+  settings.mergeMaxSize = Number.isFinite(size) ? clamp(size, ...ranges.mergeMaxSize) : null;
   if (scene.hidden) clearPreview();
   save();
   render();

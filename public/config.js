@@ -1,12 +1,15 @@
 export const providers = ["twitch", "seventv", "bttv", "ffz"];
 export const effects = ["burst", "rain", "float", "da"];
 export const referenceStage = { width: 1920, height: 1080 };
-export const ranges = { size: [10, referenceStage.height], duration: [0.5, 30], limit: [1, 50] };
+export const ranges = {
+  size: [10, referenceStage.height], duration: [0.5, 30], limit: [1, 50],
+  mergeMaxSize: [10, referenceStage.width],
+};
 export const customImageLimit = 4;
 export const customImageLength = 256;
 export const defaults = {
   channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
-  providers, emoji: true, merge: false, physics: null,
+  providers, emoji: true, merge: false, mergeMaxSize: null, physics: null,
 };
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -111,6 +114,7 @@ export function normalizeSettings(input = {}) {
     providers: Array.isArray(input.providers) ? providers.filter((provider) => input.providers.includes(provider)) : providers,
     emoji: input.emoji !== false,
     merge: input.merge === true || (input.merge === undefined && input.effect === "merge"),
+    mergeMaxSize: numeric(input.mergeMaxSize, defaults.mergeMaxSize, ...ranges.mergeMaxSize),
     physics,
   };
 }
@@ -119,7 +123,7 @@ export function overlayUrl(settings, site) {
   const url = new URL("/overlay", site);
   const config = { channel: settings.channel };
   const da = settings.effect === "da";
-  for (const key of ["effect", "limit", "emoji", "merge"]) {
+  for (const key of ["effect", "limit", "emoji", "merge", "mergeMaxSize"]) {
     if (settings[key] !== defaults[key]) config[key] = settings[key];
   }
   // DonationAlerts has its own size and duration defaults. Keep the explicit values for that preset.
@@ -149,7 +153,7 @@ export function settingsFromUrl(query) {
   const input = Object.fromEntries(new URLSearchParams(query));
   const config = decodeOverlayConfig(input.config);
   if (config) return normalizeSettings(config);
-  for (const key of ["size", "duration", "limit"]) {
+  for (const key of ["size", "duration", "limit", "mergeMaxSize"]) {
     if (input[key]?.trim()) input[key] = Number(input[key]);
   }
   input.providers = input.sources?.split(",");
