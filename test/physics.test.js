@@ -79,6 +79,19 @@ test("guided emotes merge at their center of mass with conserved momentum", () =
   assert.deepEqual(bodies, [left]);
 });
 
+test("the selected survivor can be the second body in a collision", () => {
+  const incoming = body({ mergeKey: "emote", age: 0, lifetime: 4, vx: 30 });
+  const capped = { ...incoming, x: 18, vx: 0, inverseMass: 0.5 };
+  const bodies = [incoming, capped];
+  resolveCollisions(bodies, (survivor, absorbed) => {
+    assert.equal(survivor, capped);
+    assert.equal(absorbed, incoming);
+    assert.equal(survivor.x, 12);
+    assert.equal(survivor.vx, 10);
+  }, (a, b) => b);
+  assert.deepEqual(bodies, [capped]);
+});
+
 test("guided emotes do not merge when hidden or already moving apart", () => {
   const left = body({ mergeOnly: true, mergeKey: "match", age: 1, lifetime: 4, vx: -40 });
   const right = { ...left, x: 18, vx: 40 };

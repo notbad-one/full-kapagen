@@ -9,7 +9,7 @@ export const customImageLimit = 4;
 export const customImageLength = 256;
 export const defaults = {
   channel: "", effect: "burst", size: 96, duration: 4, limit: 16,
-  providers, emoji: true, merge: false, mergeMaxSize: null, physics: null,
+  providers, emoji: true, merge: false, mergeMaxSize: null, mergeAbsorbAtLimit: false, physics: null,
 };
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -115,6 +115,7 @@ export function normalizeSettings(input = {}) {
     emoji: input.emoji !== false,
     merge: input.merge === true || (input.merge === undefined && input.effect === "merge"),
     mergeMaxSize: numeric(input.mergeMaxSize, defaults.mergeMaxSize, ...ranges.mergeMaxSize),
+    mergeAbsorbAtLimit: input.mergeAbsorbAtLimit === true,
     physics,
   };
 }
@@ -123,7 +124,7 @@ export function overlayUrl(settings, site) {
   const url = new URL("/overlay", site);
   const config = { channel: settings.channel };
   const da = settings.effect === "da";
-  for (const key of ["effect", "limit", "emoji", "merge", "mergeMaxSize"]) {
+  for (const key of ["effect", "limit", "emoji", "merge", "mergeMaxSize", "mergeAbsorbAtLimit"]) {
     if (settings[key] !== defaults[key]) config[key] = settings[key];
   }
   // DonationAlerts has its own size and duration defaults. Keep the explicit values for that preset.
@@ -159,6 +160,7 @@ export function settingsFromUrl(query) {
   input.providers = input.sources?.split(",");
   input.emoji = input.emoji !== "0";
   if (input.merge !== undefined) input.merge = input.merge === "1";
+  input.mergeAbsorbAtLimit = input.mergeAbsorbAtLimit === "1";
   try { input.physics = JSON.parse(input.physics); } catch { input.physics = null; }
   return normalizeSettings(input);
 }

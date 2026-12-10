@@ -8,7 +8,9 @@ const frame = { width: 96, height: 96 };
 test("the OBS link preserves the merge checkbox for every effect", () => {
   for (const effect of effects) {
     for (const merge of [false, true]) {
-      const settings = normalizeSettings({ ...defaults, effect, merge, channel: "example", size: 72, duration: 6, mergeMaxSize: 480 });
+      const settings = normalizeSettings({
+        ...defaults, effect, merge, channel: "example", size: 72, duration: 6, mergeMaxSize: 480, mergeAbsorbAtLimit: merge,
+      });
       const url = new URL(overlayUrl(settings, "https://example.com"));
       assert.deepEqual([...url.searchParams.keys()], ["config"]);
       assert.match(url.searchParams.get("config"), /^[A-Za-z0-9_-]+$/);
@@ -20,6 +22,7 @@ test("the OBS link preserves the merge checkbox for every effect", () => {
 test("the merge size limit is optional and constrained to the reference frame size", () => {
   assert.equal(settingsFromUrl("?merge=1").mergeMaxSize, null);
   assert.equal(settingsFromUrl("?merge=1&mergeMaxSize=440").mergeMaxSize, 440);
+  assert.equal(settingsFromUrl("?merge=1&mergeMaxSize=440").mergeAbsorbAtLimit, false);
   assert.equal(normalizeSettings({ mergeMaxSize: 2500 }).mergeMaxSize, 1920);
 });
 
@@ -185,20 +188,32 @@ test("OBS-sized stages keep initial overlaps separate and animate growth after a
 
   root.clientWidth = 800;
   root.clientHeight = 600;
-  for (const [mergeMaxSize, sizes] of [[null, [40 * Math.sqrt(3)]], [100, [40, 100 * (800 / 1920)]], [90, [40, 40, 40]]]) {
-    samples = [0.5, 0.25, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
-      0.5, 0.75, 0.8, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.99];
+  const limitedSize = 100 * (800 / 1920);
+  const cases = [
+    { max: null, sizes: [40 * Math.sqrt(3)] },
+    { max: 100, sizes: [40, limitedSize] },
+    { max: 90, sizes: [40, 40, 40] },
+    { max: 100, absorb: true, sizes: [limitedSize] },
+    { max: 90, absorb: true, sizes: [40] },
+  ];
+  for (const { max, absorb = false, sizes } of cases) {
+    const left = [0.5, 0.25, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const middle = [0.5, 0.75, 0.8, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const right = [0.5, 1, 0.99, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    samples = absorb ? [...right, ...left, ...middle] : [...left, ...middle, ...right];
     stage.emit([emote, emote, emote], normalizeSettings({
-      effect: "da", merge: true, mergeMaxSize, size: 96, duration: 4,
+      effect: "da", merge: true, mergeMaxSize: max, mergeAbsorbAtLimit: absorb, size: 96, duration: 4,
       physics: { ...physics, animation: { type: "grow" } },
     }));
+    const leftNode = root.children[absorb ? 1 : 0];
     let now = performance.now();
     for (let frame = 0; frame < 250; frame++) draw(now += 8);
     const actual = root.children.map(({ style }) => parseFloat(style.width)).sort((a, b) => a - b);
-    assert.equal(actual.length, sizes.length, `size limit ${mergeMaxSize}`);
-    actual.forEach((value, index) => assert(Math.abs(value - sizes[index]) < 1e-8, `size limit ${mergeMaxSize}`));
-    if (mergeMaxSize === 100) {
+    assert.equal(actual.length, sizes.length, `size limit ${max}, absorb=${absorb}`);
+    actual.forEach((value, index) => assert(Math.abs(value - sizes[index]) < 1e-8, `size limit ${max}, absorb=${absorb}`));
+    if (max === 100) {
       const merged = root.children.find(({ style }) => parseFloat(style.width) > 40);
+      assert.equal(merged, leftNode);
       for (let frame = 0; frame < 220; frame++) draw(now += 8);
       assert(merged.style.opacity < 1);
       assert.match(merged.style.transform, /scale\(1\)$/);

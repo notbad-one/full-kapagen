@@ -193,6 +193,8 @@ input[aria-invalid=true] { border-color: var(--error) !important; }
   margin: 8px 0 0 22px; color: #e2e8e7; font-size: .81rem;
 }
 .merge-size-setting input { min-width: 0; height: 36px; }
+.settings-check.merge-absorb-setting { margin: 8px 0 0 22px; }
+.merge-absorb-setting:has(:disabled) { color: var(--muted); cursor: default; }
 
 .sliders { display: grid; gap: 15px; margin-top: 20px; }
 #basic-appearance:not([hidden]) ~ .sliders { margin-top: 15px; }

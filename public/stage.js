@@ -279,9 +279,21 @@ function cappedMotionScale(body, scale) {
   return Math.min(scale, mergeScaleLimit(body) / body.scale);
 }
 
-function canMerge(a, b) {
-  return a.seenApart.has(b) && b.seenApart.has(a) &&
-    (a.growth?.to ?? a.scale) < mergeScaleLimit(a) && (b.growth?.to ?? b.scale) < mergeScaleLimit(b);
+function atMergeLimit(body) {
+  return (body.growth?.to ?? body.scale) >= mergeScaleLimit(body);
+}
+
+function chooseSurvivor(a, b) {
+  if (!a.seenApart.has(b) || !b.seenApart.has(a)) return null;
+  const aAtLimit = atMergeLimit(a);
+  const bAtLimit = atMergeLimit(b);
+  if (!aAtLimit && !bAtLimit) return a;
+  if (!a.absorbAtLimit || !b.absorbAtLimit) return null;
+  if (!aAtLimit) return b;
+  if (!bAtLimit) return a;
+  const sizeA = Math.max(a.dimensions.width, a.dimensions.height) * (a.growth?.to ?? a.scale);
+  const sizeB = Math.max(b.dimensions.width, b.dimensions.height) * (b.growth?.to ?? b.scale);
+  return sizeB > sizeA ? b : a;
 }
 
 function renderBody(body) {
@@ -320,9 +332,10 @@ export function createStage(root, { preview = false } = {}) {
   }
 
   function combineBodies(a, b, width, height) {
+    const grows = !atMergeLimit(a);
     const remaining = a.age + b.lifetime - b.age;
     if (a.guide) {
-      if (remaining > a.lifetime) {
+      if (grows && remaining > a.lifetime) {
         a.guide = b.guide;
         a.guide.start += a.age - b.age;
       }
@@ -334,8 +347,10 @@ export function createStage(root, { preview = false } = {}) {
         vx: a.vx - guide.vx, vy: a.vy - guide.vy,
       };
     }
-    a.lifetime = Math.max(a.lifetime, remaining);
-    grow(a, b, width, height);
+    if (grows) {
+      a.lifetime = Math.max(a.lifetime, remaining);
+      grow(a, b, width, height);
+    }
     if (a.guide) {
       const scale = cappedMotionScale(a, a.guide.pose.scale);
       a.radiusX *= scale / a.motionScale;
@@ -384,7 +399,7 @@ export function createStage(root, { preview = false } = {}) {
             body.contactReady = body.renderedInFrame === true && visibleInFrame(body, clientWidth, clientHeight);
           }
         }
-        resolveCollisions(particles, merge, canMerge);
+        resolveCollisions(particles, merge, chooseSurvivor);
         for (const body of particles) {
           if (!body.guide) constrainBody(body, clientWidth, clientHeight);
         }
@@ -456,7 +471,7 @@ export function createStage(root, { preview = false } = {}) {
         const dimensions = emoteDimensions(frame, image.naturalWidth, image.naturalHeight, width);
         const particle = {
           node, dimensions, mergeKey, area: dimensions.width * dimensions.height, scale: 1, renderedScale: 1,
-          mergeMaxSize, seenApart: mergeKey ? new WeakSet() : null,
+          mergeMaxSize, absorbAtLimit: settings.mergeAbsorbAtLimit === true, seenApart: mergeKey ? new WeakSet() : null,
         };
         sizeParticle(particle, 1, width);
         if (physics && !still) {

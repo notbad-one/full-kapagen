@@ -1,6 +1,6 @@
 import { clamp } from "./config.js";
 
-function collide(a, b, merge, canContact) {
+function collide(a, b, merge, chooseSurvivor) {
   if (a.mergeOnly !== b.mergeOnly) return;
   const canMerge = merge && a.mergeKey && a.mergeKey === b.mergeKey &&
     a.age < a.lifetime && b.age < b.lifetime && a.contactReady !== false && b.contactReady !== false;
@@ -13,15 +13,17 @@ function collide(a, b, merge, canContact) {
   if (overlapY <= 0) return;
 
   const separating = dx * (b.vx - a.vx) + dy * (b.vy - a.vy) > 0;
-  if (canMerge && !separating && (!canContact || canContact(a, b))) {
-    const share = a.inverseMass / (a.inverseMass + b.inverseMass);
-    a.x += (b.x - a.x) * share;
-    a.y += (b.y - a.y) * share;
-    a.vx += (b.vx - a.vx) * share;
-    a.vy += (b.vy - a.vy) * share;
-    a.inverseMass *= 1 - share;
-    merge(a, b);
-    return true;
+  const survivor = canMerge && !separating ? chooseSurvivor(a, b) : null;
+  if (survivor) {
+    const absorbed = survivor === a ? b : a;
+    const share = survivor.inverseMass / (survivor.inverseMass + absorbed.inverseMass);
+    survivor.x += (absorbed.x - survivor.x) * share;
+    survivor.y += (absorbed.y - survivor.y) * share;
+    survivor.vx += (absorbed.vx - survivor.vx) * share;
+    survivor.vy += (absorbed.vy - survivor.vy) * share;
+    survivor.inverseMass *= 1 - share;
+    merge(survivor, absorbed);
+    return survivor;
   }
   if (a.mergeOnly) return;
 
@@ -50,10 +52,14 @@ function collide(a, b, merge, canContact) {
   b[tangent] += friction * b.inverseMass;
 }
 
-export function resolveCollisions(bodies, merge, canContact) {
+export function resolveCollisions(bodies, merge, chooseSurvivor = (a) => a) {
   for (let first = 0; first < bodies.length; first++) {
     for (let second = first + 1; second < bodies.length; second++) {
-      if (collide(bodies[first], bodies[second], merge, canContact)) bodies.splice(second--, 1);
+      const survivor = collide(bodies[first], bodies[second], merge, chooseSurvivor);
+      if (survivor) {
+        bodies[first] = survivor;
+        bodies.splice(second--, 1);
+      }
     }
   }
 }

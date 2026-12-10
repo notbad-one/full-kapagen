@@ -25,6 +25,7 @@ const inputs = [...document.querySelectorAll("input[name=source]")];
 const effects = [...document.querySelectorAll("input[name=effect]")];
 const aggregationFields = document.querySelectorAll('#physics-editor [data-physics$="Aggregation"]');
 const mergeMaxSize = $("#merge-max-size");
+const mergeAbsorbAtLimit = $("#merge-absorb-at-limit");
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 3 });
 const stage = createStage($("#preview-stage"), { preview: true });
 const scene = $("#stage-scene");
@@ -116,6 +117,9 @@ function render() {
   $("#merge-emotes").checked = settings.merge;
   $("#merge-size-setting").hidden = !settings.merge;
   mergeMaxSize.value = settings.mergeMaxSize ?? "";
+  $("#merge-absorb-setting").hidden = !settings.merge;
+  mergeAbsorbAtLimit.disabled = settings.mergeMaxSize === null;
+  mergeAbsorbAtLimit.checked = settings.mergeAbsorbAtLimit;
   for (const image of scene.querySelectorAll("[data-source]")) image.hidden = !sourceEnabled(image.dataset.source);
   for (const [key, unit] of [["size", " px"], ["duration", " с"], ["limit", ""]]) {
     const slider = $(`#${key}`);
@@ -211,18 +215,24 @@ $("#emoji-source").addEventListener("change", (event) => {
   save();
   render();
 });
-$("#merge-emotes").addEventListener("change", (event) => {
-  settings.merge = event.currentTarget.checked;
+function updateMergeSettings() {
   if (scene.hidden) clearPreview();
   save();
   render();
+}
+
+$("#merge-emotes").addEventListener("change", (event) => {
+  settings.merge = event.currentTarget.checked;
+  updateMergeSettings();
 });
 mergeMaxSize.addEventListener("change", () => {
   const size = mergeMaxSize.valueAsNumber;
   settings.mergeMaxSize = Number.isFinite(size) ? clamp(size, ...ranges.mergeMaxSize) : null;
-  if (scene.hidden) clearPreview();
-  save();
-  render();
+  updateMergeSettings();
+});
+mergeAbsorbAtLimit.addEventListener("change", () => {
+  settings.mergeAbsorbAtLimit = mergeAbsorbAtLimit.checked;
+  updateMergeSettings();
 });
 for (const key of ["size", "duration", "limit"]) {
   $(`#${key}`).addEventListener("input", (event) => {
